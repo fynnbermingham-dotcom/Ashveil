@@ -1,0 +1,6 @@
+Recorded boss themes (trimmed and levelled excerpts, looped in game):
+'Balefire' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+'Ambush' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+'Eyes In The Void' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+Licence: https://creativecommons.org/licenses/by/4.0/
+All other music is generated live by js/score.js.

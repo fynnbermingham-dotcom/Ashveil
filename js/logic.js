@@ -35,7 +35,7 @@ export function newState(now = Date.now()) {
     recover: 0, resting: false,
     swing: { sable: 0, orrin: 0.4, wren: 0.2, enemy: 0 },
     enemy: null, spawnIn: 0.6, lastFallBoss: false,
-    settings: { sound: true, shake: true, holdTap: true, tapping: true },
+    settings: { sound: true, music: 60, sfx: 80, shake: true, holdTap: true, tapping: true },
     skin: { sable: 'sable', orrin: 'orrin', wren: 'wren' },
   };
 }

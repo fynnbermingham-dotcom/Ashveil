@@ -5,6 +5,7 @@ import { Renderer, W, H } from './render.js';
 import { UI } from './ui.js';
 import { save, load, askPersist } from './save.js';
 import * as A from './audio.js';
+import { createMusic } from './music.js';
 import { fmt } from './format.js';
 
 const canvas = document.getElementById('scene');
@@ -15,9 +16,10 @@ const game = {
   feed(ev) { pending.push(...ev); },
   toast(t, red) { game.ui && game.ui.toast(t, red); },
   setState(st) { game.s = st; game.renderer.dying = null; save(st); game.applySettings(); game.ui.show(game.ui.tab); },
-  applySettings() { A.setSound(game.s.settings.sound); game.renderer.shakeOn = game.s.settings.shake; },
+  applySettings() { const st = game.s.settings; A.setSound(st.sound, st.music, st.sfx); game.renderer.shakeOn = game.s.settings.shake; },
 };
 const pending = [];
+const music = createMusic();
 
 // ---------- load ----------
 const loaded = load();
@@ -110,7 +112,7 @@ function frame(now) {
   const gr = document.getElementById('gold').getBoundingClientRect(), cr = canvas.getBoundingClientRect();
   game.renderer.coinTarget = { x: (gr.left - cr.left) / game.scale, y: (gr.top - cr.top) / game.scale };
   game.renderer.frame(paused ? 0 : dt, s);
-  uiAcc += dt; if (uiAcc > 0.2) { uiAcc = 0; game.ui.update(); }
+  uiAcc += dt; if (uiAcc > 0.2) { uiAcc = 0; game.ui.update(); music.update(s, paused); }
   tipAcc += dt; if (tipAcc > 12) { tipAcc = 0; game.ui.nextTip(); }
   saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(s); }
   if (!paused && (s.storyQueue.length || game.away)) nextSheet();
@@ -120,6 +122,7 @@ requestAnimationFrame(frame);
 // ---------- background / return ----------
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
+  A.setHidden(document.hidden); music.setHidden(document.hidden);
   if (document.hidden) { hiddenAt = Date.now(); holding = false; save(game.s); }
   else if (hiddenAt) {
     const secs = (Date.now() - hiddenAt) / 1000; hiddenAt = 0;
@@ -147,4 +150,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 // handy for testing in the console
-window.__ashveil = { game, L, fmt };
+window.__ashveil = { game, L, fmt, music };

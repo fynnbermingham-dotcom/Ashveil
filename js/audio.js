@@ -1,11 +1,35 @@
-// Small synthesised sound effects. No files, starts after the first touch (iOS rule).
-let ctx = null, master = null, enabled = true, lastAt = {};
+// Small synthesised sound effects plus the mixer. No files, starts after the first touch (iOS rule).
+// Mixer: sfx bus ("master" below, kept for the effects) and music bus, both into one main gain.
+let ctx = null, main = null, master = null, music = null, enabled = true, lastAt = {};
+let vol = { music: 0.6, sfx: 0.8 }, onReady = null, hidden = false;
 
-export function setSound(on) { enabled = on; if (master) master.gain.value = on ? 0.35 : 0; }
+function applyGains() {
+  if (!ctx) return; const t = ctx.currentTime;
+  main.gain.setTargetAtTime(enabled ? 1 : 0, t, 0.05);
+  master.gain.setTargetAtTime(0.35 * vol.sfx * 1.25, t, 0.05);
+  music.gain.setTargetAtTime(0.9 * vol.music * vol.music, t, 0.3);
+}
+export function setSound(on, musicVol, sfxVol) {
+  enabled = on;
+  if (musicVol !== undefined) vol.music = Math.max(0, Math.min(1, musicVol / 100));
+  if (sfxVol !== undefined) vol.sfx = Math.max(0, Math.min(1, sfxVol / 100));
+  applyGains();
+}
+export const musicOn = () => enabled && vol.music > 0;
+// The music module asks for the context and its bus once audio is unlocked.
+export function whenReady(fn) { if (ctx) fn(ctx, music); else onReady = fn; }
 export function unlock() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) { if (ctx.state === 'suspended' && !hidden) ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  ctx = new AC(); master = ctx.createGain(); master.gain.value = enabled ? 0.35 : 0; master.connect(ctx.destination);
+  ctx = new AC(); main = ctx.createGain(); main.connect(ctx.destination);
+  master = ctx.createGain(); master.connect(main); music = ctx.createGain(); music.gain.value = 0; music.connect(main);
+  applyGains();
+  if (onReady) { const f = onReady; onReady = null; f(ctx, music); }
+}
+// Stop all sound while the app is in the background (saves battery, no music from a locked phone).
+export function setHidden(h) {
+  hidden = h; if (!ctx) return;
+  if (h) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
 }
 let noiseBuf = null;
 function noise() {
