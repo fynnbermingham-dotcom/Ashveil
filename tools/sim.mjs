@@ -53,7 +53,8 @@ function step() {
     const g = L.takeVow(s); log(`VOW #${s.vows} +${g.embers} embers +${g.sigils} sigils (total ${s.embers}) after max ${lastMax}`); lastMax = 1; lastProgressT = t;
   }
 }
-while (t < minutes * 60) { step(); t += dt; }
+const END = process.env.END ? +process.env.END : Infinity; // stop once this stage is passed
+while (t < minutes * 60 && s.maxStage <= END) { step(); t += dt; if (process.env.PROG && Math.round(t / dt) % (T.logicHz * 3600) === 0) console.error(`${(t / 3600).toFixed(0)}h max ${s.maxStage}`); }
 if (process.env.STUDY) { const f = x => x.toExponential(2); console.log('stage hours heroes partyHP regenNow regen%ofFoeDps foeDps(after res) bossDps fightSecs survBossSecs');
   for (const r of Object.values(study)) console.log([r.st, r.h, r.heroes, f(r.hp), f(r.regen), (r.regen / r.foeDps * 100).toFixed(0) + '%', f(r.foeDps), f(r.bossDps), (r.foeHp / r.partyDps).toFixed(1), (r.hp / r.bossDps).toFixed(0)].join(' ')); }
 const hrs = Object.fromEntries(Object.entries(bossFirst).filter(([k]) => k % 25 === 0 || k % 35 === 25).map(([k, v]) => [k, (v / 60).toFixed(1) + "h"]));

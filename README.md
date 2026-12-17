@@ -13,7 +13,7 @@ The last blade of the Quiet Hand fights her way through Lowgate against the Pale
 - Tap or hold on the fight to strike. Sable fights by herself when you look away.
 - Gold buys Arms (damage, tap damage, health). Levels give skill points.
 - Each boss drops a Sigil the first time. The first one frees Brother Orrin.
-- After the Ash-Warden (stage 15) you can take the Vow of Ash: restart for Embers that make you permanently stronger.
+- After the Pale Hierarch (stage 200) you can take the Vow of Ash: restart for Embers that make you permanently stronger. Before that, beaten bosses can be farmed (go back with the arrow).
 - Close the app whenever you like. When you come back, the time away is played out with the same rules.
 
 ## Saves

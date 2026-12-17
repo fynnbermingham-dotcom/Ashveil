@@ -19,13 +19,13 @@ export const TUNE = {
   critMultCap: 3.0,            // crits hit for at most 300%
   // enemies
   enemyHpBase: 14,
-  enemyHpGrowth: 1.62,
+  enemyHpGrowth: 1.55,
   lateFrom: 25,                // after Lowgate the curves below take over
   lastFrom: 100,               // and from Highspire on, gentler again
-  enemyHpGrowthLate: 1.30,
-  enemyHitGrowthLate: 1.32,
-  enemyHpGrowthLast: 1.24,
-  enemyHitGrowthLast: 1.27,
+  enemyHpGrowthLate: 1.20,
+  enemyHitGrowthLate: 1.26,
+  enemyHpGrowthLast: 1.165,
+  enemyHitGrowthLast: 1.215,
   goldGrowthLate: 1.30,
   xpGrowthLate: 1.2,
   bossHpMult: 75,
@@ -64,7 +64,7 @@ export const TUNE = {
   xpNeedGrowth: 1.25,
   levelBonus: 1.03,
   // vow (prestige)
-  vowUnlockBoss: 15,
+  vowUnlockBoss: 200,          // the Vow opens only after the story is finished
   emberPow: 1.2,
   emberScale: 0.35,
   emberExp: 1.012,             // past Lowgate each stage reached is worth a little more in Embers, so deep runs pay off
@@ -234,8 +234,9 @@ export const STORY = {
     ['', 'Ashveil was rebuilt after the first test: tougher bosses, five Arms upgrades and ten skills per hero, and Sigils that come from the Vow. Your old run could not carry over, so the oath begins again. Your deeds and their bonuses were kept.'],
   ]},
   vow: { title: 'The Vow of Ash', lines: [
-    ['', 'Inside the Warden\'s lantern burns an ember of the old brotherhood. It whispers an oath: give up what you carry, and return stronger.'],
-    ['Orrin', 'Give up the gold? I hate this oath already.'],
+    ['', 'In the ashes of the Pale Throne one ember still glows: the last of the old brotherhood. It whispers an oath: give up what you carry, walk the long road again, and return stronger.'],
+    ['Orrin', 'All two hundred stages? Again? I hate this oath already.'],
+    ['Wren', 'Think of the gold, Brother.'],
     ['', 'The Vow tab is open. Taking the Vow sends you back to stage 1 with Embers and Sigils. Embers boost damage and gold; Sigils buy lasting gifts. Levels, skills and your companions stay.'],
   ]},
 };

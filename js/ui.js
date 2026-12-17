@@ -330,7 +330,7 @@ export class UI {
 
   build_vow() {
     const el = h(`<div>
-      <div class="card locked-card"><h3>The Vow of Ash</h3><p>Defeat <b>the Ash-Warden</b> at stage ${T.vowUnlockBoss} to learn the Vow.</p>
+      <div class="card locked-card"><h3>The Vow of Ash</h3><p>Defeat <b>${L.bossOf(T.vowUnlockBoss).name}</b> at stage ${T.vowUnlockBoss} to learn the Vow.</p>
         <p>Taking the Vow sends you back to stage 1 in exchange for Embers and Sigils. Each Ember gives <b>+${T.emberDmg * 100}% damage</b> and <b>+${T.emberGold * 100}% gold</b>, forever. Sigils buy gifts in the Party tab. Your first Vow also unlocks skins.</p></div>
       <div class="card open-card"><h3>The Vow of Ash</h3>
         <div class="stats vs"></div>
@@ -421,7 +421,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.9 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.10 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
