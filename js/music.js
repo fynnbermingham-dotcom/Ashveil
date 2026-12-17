@@ -22,30 +22,43 @@ export const CREDITS = [
   ...Object.values(RECORDED).filter(r => r.cc).map(r => `‘${r.title}’ by ${r.by}, released under CC-BY 4.0. www.scottbuckley.com.au`),
 ];
 
-// ---------- recorded tracks: fetched once (the service worker keeps them), played from a blob ----------
-const blobs = {}, failed = {};
-function getBlob(key) {
-  if (blobs[key]) return blobs[key];
-  blobs[key] = fetch(RECORDED[key].file).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-    .then(b => URL.createObjectURL(b)).catch(e => { failed[key] = true; delete blobs[key]; throw e; });
-  return blobs[key];
+// ---------- recorded tracks: fetched once (the service worker keeps them), decoded into Web Audio ----------
+// Everything plays inside one AudioContext. (Routing <audio> elements into Web Audio garbles the sound
+// on iPhone, so recorded music is decoded to a buffer instead; only the playing track stays decoded.)
+const files = {}, failed = {};
+function getFile(key) {
+  if (files[key]) return files[key];
+  files[key] = fetch(RECORDED[key].file).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .catch(e => { failed[key] = true; delete files[key]; throw e; });
+  return files[key];
 }
-function recordedPlayer(ctx, out, url, LEVEL = 1) {
-  // Two <audio> elements take turns so the loop point is a 4 s crossfade, not a gap.
-  const XF = 4, bus = ctx.createGain(); bus.gain.value = 0.0001; bus.connect(out);
-  const els = [0, 1].map(() => { const a = new Audio(url); a.preload = 'auto'; a.playsInline = true; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g).connect(bus); return { a, g }; });
-  let cur = 0, timer = null, stopped = false;
-  const fade = (p, to, s) => { const t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(to, t + s); };
-  function start(i) { const e = els[i]; e.a.currentTime = 0; e.a.play().catch(() => {}); fade(e.g.gain, 1, i === cur && !timer ? 0.05 : XF); }
-  start(0); fade(bus.gain, LEVEL, 3);
-  timer = setInterval(() => {
-    const e = els[cur]; if (stopped || !e.a.duration) return;
-    if (e.a.currentTime > e.a.duration - XF - 0.3) { const old = e; cur = 1 - cur; start(cur); fade(old.g.gain, 0, XF); setTimeout(() => old.a.pause(), XF * 1000 + 200); }
-  }, 200);
+function decode(ctx, bytes) {
+  // decodeAudioData detaches its input, so hand it a copy; the callback form also works on older Safari.
+  return new Promise((ok, no) => { const p = ctx.decodeAudioData(bytes.slice(0), ok, no); if (p && p.catch) p.catch(no); });
+}
+function recordedPlayer(ctx, out, buffer, LEVEL = 1) {
+  // Copies of the buffer take turns so the loop point is a 4 s crossfade, not a gap.
+  const XF = Math.min(4, buffer.duration / 4), bus = ctx.createGain(); bus.gain.value = 0.0001; bus.connect(out);
+  let stopped = false, timer = null, startedAt = 0, live = [];
+  function voice(when, fadeIn) {
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buffer; s.connect(g).connect(bus);
+    g.gain.setValueAtTime(fadeIn ? 0.0001 : 1, when); if (fadeIn) g.gain.exponentialRampToValueAtTime(1, when + XF);
+    const end = when + buffer.duration; g.gain.setValueAtTime(1, end - XF); g.gain.exponentialRampToValueAtTime(0.0001, end);
+    s.start(when); s.stop(end + 0.05); live.push(s); s.onended = () => { live = live.filter(x => x !== s); };
+    startedAt = when;
+    // queue the next copy a little before it is needed
+    timer = setTimeout(() => { if (!stopped) voice(end - XF, true); }, Math.max(0, (end - XF - ctx.currentTime - 1.5) * 1000));
+  }
+  voice(ctx.currentTime + 0.05, false);
+  const t = ctx.currentTime; bus.gain.setValueAtTime(0.0001, t); bus.gain.exponentialRampToValueAtTime(LEVEL, t + 3);
   return {
-    stop(s = 3) { stopped = true; clearInterval(timer); fade(bus.gain, 0, s); setTimeout(() => { els.forEach(e => { e.a.pause(); e.a.removeAttribute('src'); e.a.load(); }); bus.disconnect(); }, s * 1000 + 300); },
-    get time() { return els[cur].a.currentTime; },
-    pause(p) { els.forEach((e, i) => { if (p) e.a.pause(); else if (i === cur) e.a.play().catch(() => {}); }); },
+    stop(s = 3) {
+      stopped = true; clearTimeout(timer); const t = ctx.currentTime;
+      bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(0.0001, t + s);
+      setTimeout(() => { live.forEach(x => { try { x.stop(); } catch (e) { /* done */ } }); bus.disconnect(); }, s * 1000 + 300);
+    },
+    get time() { return ctx.currentTime - startedAt; },
+    pause() { /* the whole AudioContext is suspended in the background */ },
   };
 }
 
@@ -78,12 +91,12 @@ export function createMusic() {
     if (!name) { stopRec(); gen.set(null); return; }
     if (name.startsWith('rec:')) {
       const key = name.slice(4), fb = RECORDED[key].fallback;
-      if (failed[key] || typeof Audio === 'undefined') { stopRec(); gen.set(fb); return; }
+      if (failed[key]) { stopRec(); gen.set(fb); return; }
       gen.set(fb); // generated boss music covers the moment until the file is ready
-      getBlob(key).then(url => {
+      getFile(key).then(bytes => decode(ctx, bytes)).then(buf => {
         if (playing !== name || recKey === key) return;
-        stopRec(); gen.set(null); rec = recordedPlayer(ctx, out, url, RECORDED[key].level || 1); recKey = key;
-      }).catch(e => console.warn("music:", key, e && e.message));
+        stopRec(); gen.set(null); rec = recordedPlayer(ctx, out, buf, RECORDED[key].level || 1); recKey = key;
+      }).catch(e => { failed[key] = true; console.warn('music:', key, e && e.message); });
     } else { stopRec(); gen.set(name); }
   }
   return {
@@ -91,7 +104,7 @@ export function createMusic() {
     update(s, modalOpen) {
       if (!gen || hidden) return;
       want = A.musicOn() ? trackFor(s, modalOpen) : null;
-      if (want) for (const k of upcoming(s)) if (!failed[k]) getBlob(k).catch(() => {});
+      if (want) for (const k of upcoming(s)) if (!failed[k]) getFile(k).catch(() => {});
       if (want === playing) return;
       // leaving a boss fight: let the boss music breathe a little before the chapter returns
       const held = performance.now() - since;

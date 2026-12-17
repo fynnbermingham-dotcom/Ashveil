@@ -76,7 +76,7 @@ export function startScore(ctx, dest) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   // shared reverb from a generated impulse
   // Big dark hall: 5 s tail, 30 ms pre-delay, highs rolled off, the washed-out phonk space.
-  const verbIn = ctx.createDelay(0.1), verb = ctx.createConvolver(), len = ctx.sampleRate * 5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  const verbIn = ctx.createDelay(0.1), verb = ctx.createConvolver(), len = ctx.sampleRate * 3.5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4); }
   verb.buffer = ir; verbIn.delayTime.value = 0.03;
   const verbTone = ctx.createBiquadFilter(); verbTone.type = 'lowpass'; verbTone.frequency.value = 3800;
@@ -93,7 +93,7 @@ export function startScore(ctx, dest) {
   function lfo(param, rate, depth, t) { const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = rate; g.gain.value = depth; l.connect(g).connect(param); l.start(t); return l; }
   const drive = ctx.createWaveShaper(), curve = new Float32Array(1024);
   for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(3.2 * x); }
-  drive.curve = curve; drive.oversample = '2x';
+  drive.curve = curve; drive.oversample = 'none';
   const lowOut = ctx.createGain(); lowOut.gain.value = 0.26; drive.connect(lowOut).connect(out);
   const lowVerb = ctx.createGain(); lowVerb.gain.value = 0.16; lowOut.connect(lowVerb).connect(verbIn);
   const bellCurve = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 255.5 - 1; bellCurve[i] = Math.tanh(2 * x); }

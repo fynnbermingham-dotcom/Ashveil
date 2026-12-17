@@ -19,7 +19,7 @@ export const musicOn = () => enabled && vol.music > 0;
 // The music module asks for the context and its bus once audio is unlocked.
 export function whenReady(fn) { if (ctx) fn(ctx, music); else onReady = fn; }
 export function unlock() {
-  if (ctx) { if (ctx.state === 'suspended' && !hidden) ctx.resume(); return; }
+  if (ctx) { if (ctx.state !== 'running' && ctx.state !== 'closed' && !hidden) ctx.resume().catch(() => {}); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC(); main = ctx.createGain(); main.connect(ctx.destination);
   master = ctx.createGain(); master.connect(main); music = ctx.createGain(); music.gain.value = 0; music.connect(main);
