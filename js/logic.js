@@ -144,7 +144,9 @@ export function resist(s, h) { // share of damage removed
   const r = upgradeValue(h, 'res', s.up[h].res);
   return 1 - (1 - r) * (1 - 0.05 * sk(s, 'faith'));
 }
-export function regenPerSec(s, h) { return maxHp(s, h) * (T.baseRegenPct + 0.003 * sk(s, 'bonesetter')); }
+// Each hero heals on their own: a base rate per hero, a little more per Health level, plus Orrin's Bonesetter.
+export function regenPct(s, h, lvl = s.up[h].hp) { return HEROES[h].regen + T.regenPerLevel * lvl + 0.003 * sk(s, 'bonesetter'); }
+export function regenPerSec(s, h) { return maxHp(s, h) * regenPct(s, h); }
 export function avgDps(s, h) {
   const base = heroDps(s, h), cc = critChance(s, h), cm = critMult(s, h);
   const twice = h === 'sable' ? 1 + 0.06 * sk(s, 'fangs') : 1;
@@ -207,10 +209,17 @@ export function skillUnlocked(s, id) {
   if (!heroActive(s, d.who)) return false;
   return s.maxStageEver >= d.unlock;
 }
-export function canLearn(s, id) { return skillUnlocked(s, id) && s.skillPoints > 0 && sk(s, id) < skillDef(id).max; }
+// Skill point price of the next rank. Skills up to 5 ranks: rank n costs n points.
+// Longer skills go up every two ranks: 1, 1, 2, 2, 3, 3...
+export function skillCost(id, rank = null) {
+  const d = skillDef(id), n = (rank ?? 0) + 1;
+  return d.max <= 5 ? n : Math.ceil(n / 2);
+}
+export const nextSkillCost = (s, id) => skillCost(id, sk(s, id));
+export function canLearn(s, id) { return skillUnlocked(s, id) && sk(s, id) < skillDef(id).max && s.skillPoints >= nextSkillCost(s, id); }
 export function learn(s, id) {
   if (!canLearn(s, id)) return false;
-  s.skills[id]++; s.skillPoints--;
+  s.skillPoints -= nextSkillCost(s, id); s.skills[id]++;
   return true;
 }
 const downed = s => HERO_IDS.find(h => heroActive(s, h) && s.heroes[h].down > 0);
@@ -631,7 +640,7 @@ export function catchUp(s, seconds) {
 export function nextGoal(s) {
   if (s.recover > 0) return { text: 'The party is back on its feet in a moment…', kind: 'info' };
   if (s.resting && !s.enemy) return { text: 'Catching breath before the next fight…', kind: 'info' };
-  if (s.skillPoints > 0 && SKILLS.some(d => canLearn(s, d.id))) return { text: `You have ${s.skillPoints} skill point${s.skillPoints > 1 ? 's' : ''} to spend (Skills tab).`, kind: 'act', tab: 'skills' };
+  if (SKILLS.some(d => canLearn(s, d.id))) return { text: `You have ${s.skillPoints} skill point${s.skillPoints > 1 ? 's' : ''} to spend (Skills tab).`, kind: 'act', tab: 'skills' };
   if (SIGIL_USES.some(u => canSpendSigil(s, u.id))) return { text: 'You have Sigils to spend (Party tab).', kind: 'act', tab: 'party' };
   const nb = Math.ceil((s.stage + (isBoss(s.stage) ? 0 : 1)) / T.bossEvery) * T.bossEvery;
   const target = isBoss(s.stage) && s.enemy && s.enemy.boss ? s.stage : nb;

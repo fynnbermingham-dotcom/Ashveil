@@ -219,11 +219,11 @@ export class UI {
   // ---------- Skills: ten per hero ----------
   build_skills() {
     const el = h(`<div><div class="ph"><h2>Skills</h2><small class="pts"></small></div><div class="herobar"></div><div class="list"></div>
-      <p class="note">Every level gives a skill point. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button).</p></div>`);
+      <p class="note">Every level gives a skill point. Rank 1 of a skill costs 1 point, rank 2 costs 2, and so on up to rank 5. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button).</p></div>`);
     const hs = heroSwitch(this, () => {}); el.querySelector('.herobar').appendChild(hs.el);
     const list = el.querySelector('.list');
     const rows = SKILLS.map(d => {
-      const r = h(`<div class="row skill" data-who="${d.who}"><div class="who ${d.who}"></div><div class="mid"><div class="t"><span>${d.name}</span><em></em></div><div class="d"></div>${d.active ? '<div class="toggle mini"><span class="al">Auto-cast</span><button class="sw"></button><button class="plain buyauto"></button></div>' : ''}</div><button class="buy pt"><small>LEARN</small><span>1 pt</span></button></div>`);
+      const r = h(`<div class="row skill" data-who="${d.who}"><div class="who ${d.who}"></div><div class="mid"><div class="t"><span>${d.name}</span><em></em></div><div class="d"></div>${d.active ? '<div class="toggle mini"><span class="al">Auto-cast</span><button class="sw"></button><button class="plain buyauto"></button></div>' : ''}</div><button class="buy pt"><small>LEARN</small><span></span></button></div>`);
       const btn = r.querySelector('.buy'), sw = r.querySelector('.sw'), ba = r.querySelector('.buyauto');
       btn.addEventListener('click', () => { if (L.learn(this.s, d.id)) { A.play('level'); this.update(true); } });
       if (ba) ba.addEventListener('click', () => { if (L.buyAuto(this.s, d.id)) { A.play('buy'); this.update(true); } });
@@ -249,6 +249,7 @@ export class UI {
         if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.`;
         setText(x.dd, desc);
         setText(x.btn.querySelector('small'), !open ? 'LOCKED' : r >= d.max ? 'MAX' : 'LEARN');
+        { const c = L.nextSkillCost(s, d.id); setText(x.btn.querySelector('span'), r >= d.max ? '' : c + (c === 1 ? ' pt' : ' pts')); }
         setDis(x.btn, !L.canLearn(s, d.id));
         if (x.sw) {
           const owned = !!s.autoOwned[d.id];
@@ -290,7 +291,7 @@ export class UI {
     });
     const update = () => {
       const s = this.s;
-      const stat = (hh) => statHtml([['Damage', fmt(L.heroDps(s, hh)) + '/s'], ['Health', fmt(L.maxHp(s, hh))],
+      const stat = (hh) => statHtml([['Damage', fmt(L.heroDps(s, hh)) + '/s'], ['Health', fmt(L.maxHp(s, hh))], ['Regen', fmt(L.regenPerSec(s, hh)) + '/s'],
         ['Crit', Math.round(L.critChance(s, hh) * 100) + '% · ' + Math.round(L.critMult(s, hh) * 100) + '%'], ['Resilience', Math.round(L.resist(s, hh) * 100) + '%']]);
       el.querySelector('.stats.sable').innerHTML = stat('sable') + (L.tapAllowed(s) ? statHtml([['Tap', fmt(L.tapDmg(s))]]) : '');
       setText(el.querySelector('.op'), s.orrin ? 'Defrocked bone-surgeon. Heals, revives and swings a mallet. Sings, sadly.' : 'Locked in the stocks for "unlicensed mercy". ' + JOIN.orrin);
@@ -409,7 +410,7 @@ export class UI {
       </div>
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
-      <p class="note">Ashveil 1.0 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.1 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -477,7 +478,7 @@ function describe(s, hh, id, lvl, next) {
   const v = (l) => {
     switch (id) {
       case 'dmg': return fmt(L.upgradeValue(hh, 'dmg', l) * L.partyDmgMult(s)) + '/s';
-      case 'hp': return fmt(L.upgradeValue(hh, 'hp', l) * L.hpMult(s)) + ' health';
+      case 'hp': return fmt(L.upgradeValue(hh, 'hp', l) * L.hpMult(s)) + ' health, ' + (L.regenPct(s, hh, l) * 100).toFixed(2) + '%/s regen';
       case 'cc': return Math.round(L.upgradeValue(hh, 'cc', l) * 100) + '% crit';
       case 'cd': return Math.round(L.upgradeValue(hh, 'cd', l) * 100) + '% crit hits';
       case 'res': return Math.round(L.upgradeValue(hh, 'res', l) * 100) + '% less damage';
