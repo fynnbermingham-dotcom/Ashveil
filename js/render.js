@@ -72,9 +72,9 @@ export class Renderer {
         case 'swing': {
           const a = this.anim[e.who]; a.lunge = 1;
           this.anim.enemy.hurt = 0.1;
-          this.num(fmt(e.dmg) + (e.crit ? '!' : ''), ENEMY_X - 6 + Math.random() * 12, ey - 6, e.crit ? PAL.O : e.who === 'orrin' ? '#c9a88a' : e.who === 'wren' ? '#a8b888' : PAL.b, e.crit);
-          this.spark(ENEMY_X - 6, ey + 6, e.crit ? PAL.O : PAL.w, e.crit ? 10 : 4);
-          if (e.crit) { this.freeze = 0.05; this.addShake(0.18); }
+          this.num(fmt(e.dmg) + (e.kb ? '!!' : e.crit ? '!' : ''), ENEMY_X - 6 + Math.random() * 12, ey - 6, e.kb ? '#ff5a3a' : e.crit ? PAL.O : e.who === 'orrin' ? '#c9a88a' : e.who === 'wren' ? '#a8b888' : PAL.b, e.crit);
+          this.spark(ENEMY_X - 6, ey + 6, e.kb ? PAL.R : e.crit ? PAL.O : PAL.w, e.kb ? 16 : e.crit ? 10 : 4, e.kb ? 60 : 40);
+          if (e.kb) { this.freeze = 0.09; this.addShake(0.3); } else if (e.crit) { this.freeze = 0.05; this.addShake(0.18); }
           break;
         }
         case 'tap':
@@ -127,7 +127,7 @@ export class Renderer {
           break;
         }
         case 'spawn': this.anim.enemy.enter = 1; if (e.boss) this.push = 1; break;
-        case 'fall': this.addShake(0.7); this.puff(HERO_X.sable, GROUND, 12); break;
+        case 'fall': this.addShake(e.timeout ? 0.3 : 0.7); this.puff(e.timeout ? ENEMY_X : HERO_X.sable, GROUND, 12); break;
         case 'level': this.num('LEVEL ' + e.level, HERO_X.sable - 16, GROUND - 44, PAL.O, true); break;
       }
     }
@@ -185,6 +185,10 @@ export class Renderer {
       this.drawActor('enemy', sp, ENEMY_X, dt, true, false, false);
       if (s.buff.mark > 0) { x.fillStyle = PAL.R; const my = GROUND - sp.h - 12 + Math.round(Math.sin(this.t * 5)); x.fillRect(ENEMY_X - 1, my, 3, 1); x.fillRect(ENEMY_X, my - 1, 1, 3); }
       if (!e.boss) this.bar(ENEMY_X - 14, GROUND - sp.h - 6, 28, e.hp / e.maxHp, PAL.R);
+      if (e.sunder) { // Sunder stacks: little cracks over the enemy
+        const sy = e.boss ? 10 : GROUND - sp.h - 10, sx = ENEMY_X - e.sunder * 2 + 1;
+        for (let i = 0; i < e.sunder; i++) { x.fillStyle = PAL.k; x.fillRect(sx + i * 4 - 1, sy - 1, 3, 4); x.fillStyle = '#ff8a5a'; x.fillRect(sx + i * 4, sy, 1, 2); }
+      }
     }
     if (this.dying) {
       const d = this.dying; d.t += dt;
@@ -208,7 +212,13 @@ export class Renderer {
 
     x.setTransform(2, 0, 0, 2, 0, 0);
     // HUD inside the scene: boss bar and party bar
-    if (e && e.boss) this.bar(20, 4, W - 40, e.hp / e.maxHp, PAL.R, true);
+    if (e && e.boss) {
+      this.bar(20, 4, W - 40, e.hp / e.maxHp, PAL.R, true);
+      // boss clock, red and pulsing in the last ten seconds
+      const left = Math.max(0, Math.ceil(s.bossClock ?? T.bossTimeLimit)), hurry = left <= 10;
+      if (!hurry || Math.floor(this.t * 4) % 2 === 0) drawText(x, left + 's', W - 17, 3, hurry ? '#ff5a3a' : PAL.b);
+      x.fillStyle = hurry ? '#ff5a3a' : PAL.l; x.fillRect(20, 9, Math.round((W - 40) * Math.max(0, (s.bossClock ?? T.bossTimeLimit) / T.bossTimeLimit)), 1);
+    }
     for (const h of ['wren', 'orrin', 'sable']) {
       if (!heroActive(s, h)) continue;
       const st = s.heroes[h];

@@ -206,12 +206,13 @@ export class UI {
         let n = this.buyN === 0 ? Math.max(1, L.maxAffordable(s, hh, u.id)) : this.buyN;
         if (u.max) n = Math.min(n, u.max - lvl);
         const maxed = u.max && lvl >= u.max, locked = L.upgradeLocked(s, hh, u.id);
-        setCls(x.r, 'locked', locked);
-        if (locked) {
-          setText(x.d, 'Unlocks when Resilience reaches 50% (level 30). Then: a chance to block a blow completely, up to 30%.');
-          setText(x.small, 'LOCKED'); setText(x.span, '-'); setDis(x.btn, true);
-          continue;
-        }
+        // follow-up upgrades stay hidden until the upgrade before them is maxed;
+        // stage-gated ones show what opens them
+        const byStage = L.stageLocked(s, u.id) && !u.needs;
+        setCls(x.r, 'hidden', locked && !byStage);
+        setCls(x.r, 'locked', byStage);
+        if (byStage) { setText(x.d, `Opens at stage ${u.fromStage}. ${u.desc}`); setText(x.small, 'LOCKED'); setText(x.span, '-'); setDis(x.btn, true); }
+        if (locked) continue;
         const cost = maxed ? 0 : L.bulkCost(hh, u.id, lvl, n);
         setText(x.d, maxed ? describe(s, hh, u.id, lvl) : describe(s, hh, u.id, lvl, lvl + n));
         setText(x.small, maxed ? 'MAX' : '+' + n);
@@ -416,7 +417,7 @@ export class UI {
       </div>
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
-      <p class="note">Ashveil 1.3.1 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.4 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -490,6 +491,8 @@ function describe(s, hh, id, lvl, next) {
       case 'cd': return Math.round(L.upgradeValue(hh, 'cd', l) * 100) + '% crit hits';
       case 'res': return Math.round(L.upgradeValue(hh, 'res', l) * 100) + '% less damage';
       case 'blk': return Math.round(L.upgradeValue(hh, 'blk', l) * 100) + '% block';
+      case 'kb': return Math.round(L.upgradeValue(hh, 'kb', l) * 100) + '% of crits';
+      case 'sun': return '+' + (L.upgradeValue(hh, 'sun', l) * 100).toFixed(1) + '% per stack (max +' + Math.round(L.upgradeValue(hh, 'sun', l) * L.SUNDER_STACKS * 100) + '%)';
     }
   };
   return next === undefined ? v(lvl) : `${v(lvl)} → ${v(next)}`;

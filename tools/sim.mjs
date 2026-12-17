@@ -40,7 +40,7 @@ function step() {
   ev.length = 0;
   if (Math.round(t / dt) % 40 === 0) { shop(); L.checkDeeds(s, ev); ev.length = 0; }
   if (s.maxStage > lastMax) { lastMax = s.maxStage; lastProgressT = t; }
-  if (L.vowUnlocked(s) && t - lastProgressT > (process.env.STALL ? +process.env.STALL : 600) && L.embersFor(s) >= Math.max(3, s.embers * 0.5)) {
+  if (L.vowUnlocked(s) && t - lastProgressT > (process.env.STALL ? +process.env.STALL : 1200) && L.embersFor(s) >= Math.max(3, s.embers * (process.env.VOWFRAC ? +process.env.VOWFRAC : 0.2))) {
     const g = L.takeVow(s); log(`VOW #${s.vows} +${g.embers} embers +${g.sigils} sigils (total ${s.embers}) after max ${lastMax}`); lastMax = 1; lastProgressT = t;
   }
 }

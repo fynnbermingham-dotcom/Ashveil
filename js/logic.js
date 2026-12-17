@@ -14,7 +14,7 @@ const upg = id => UPGRADES.find(u => u.id === id);
 export const skillDef = id => SKILLS.find(s => s.id === id);
 const sk = (s, id) => s.skills[id] || 0;
 
-function freshUps() { const u = () => ({ dmg: 1, hp: 0, rgn: 0, cc: 0, cd: 0, res: 0, blk: 0 }); return { sable: u(), orrin: u(), wren: u() }; }
+function freshUps() { const u = () => ({ dmg: 1, hp: 0, rgn: 0, cc: 0, kb: 0, cd: 0, sun: 0, res: 0, blk: 0 }); return { sable: u(), orrin: u(), wren: u() }; }
 
 export function newState(now = Date.now()) {
   return {
@@ -132,6 +132,8 @@ export function upgradeValue(h, id, lvl) {
     case 'cd': return Math.min(T.critMultCap, T.baseCritMult + 0.05 * lvl);
     case 'res': return Math.min(0.5, lvl / (lvl + 30));
     case 'blk': return 0.01 * Math.min(lvl, 30);
+    case 'kb': return 0.01 * Math.min(lvl, 25);        // chance a crit is a Killing Blow
+    case 'sun': return 0.002 * Math.min(lvl, 25);      // extra damage taken per Sunder stack
   }
   return 0;
 }
@@ -142,11 +144,11 @@ export function heroDps(s, h) { // damage per second without crits or buffs
   if (h === 'sable') d *= 1 + 0.12 * sk(s, 'bleed');
   return d;
 }
-export const critChance = (s, h) => Math.min(T.critChanceCap, upgradeValue(h, 'cc', s.up[h].cc));
-export const critMult = (s, h) => Math.min(T.critMultCap, upgradeValue(h, 'cd', s.up[h].cd));
+export const critChance = (s, h) => Math.min(T.critChanceCap, upgradeValue(h, 'cc', lvlOf(s, h, 'cc')));
+export const critMult = (s, h) => Math.min(T.critMultCap, upgradeValue(h, 'cd', lvlOf(s, h, 'cd')));
 export function maxHp(s, h) { return upgradeValue(h, 'hp', s.up[h].hp) * hpMult(s); }
 export function resist(s, h) { // share of damage removed
-  const r = upgradeValue(h, 'res', s.up[h].res);
+  const r = upgradeValue(h, 'res', lvlOf(s, h, 'res'));
   return 1 - (1 - r) * (1 - 0.05 * sk(s, 'faith'));
 }
 // Each hero heals on their own: a base rate per hero, more per Regen level, plus Orrin's Bonesetter.
@@ -155,7 +157,8 @@ export function regenPerSec(s, h) { return maxHp(s, h) * regenPct(s, h); }
 export function avgDps(s, h) {
   const base = heroDps(s, h), cc = critChance(s, h), cm = critMult(s, h);
   const twice = h === 'sable' ? 1 + 0.06 * sk(s, 'fangs') : 1;
-  return base * (1 + cc * (cm - 1)) * twice;
+  const kb = killChance(s, h), sun = 1 + sunderPerStack(s, h) * SUNDER_STACKS * Math.min(1, cc * 3);
+  return base * (1 + cc * (cm * (1 + kb) - 1)) * twice * sun;
 }
 export function partyAvgDps(s) { return HERO_IDS.reduce((a, h) => a + avgDps(s, h), 0); }
 export function tapDmg(s) {
@@ -166,8 +169,22 @@ export function partyHp(s) { return HERO_IDS.filter(h => heroActive(s, h)).reduc
 
 // ---------- costs ----------
 // An upgrade with `needs` stays shut until that upgrade is maxed for the same hero.
-export function upgradeLocked(s, h, id) { const u = upg(id); return !!u.needs && s.up[h][u.needs] < upg(u.needs).max; }
-export const blockChance = (s, h) => upgradeValue(h, 'blk', s.up[h].blk);
+export function upgradeLocked(s, h, id) { const u = upg(id); return stageLocked(s, id) || (!!u.needs && (upgradeLocked(s, h, u.needs) || s.up[h][u.needs] < upg(u.needs).max)); }
+// Resilience and the crit upgrades open at stage 50: until then their levels count for nothing.
+export function stageLocked(s, id) { const u = upg(id); return !!u.fromStage && (s.maxStageEver || 1) < u.fromStage; }
+const lvlOf = (s, h, id) => upgradeLocked(s, h, id) ? 0 : s.up[h][id];
+export const blockChance = (s, h) => upgradeValue(h, 'blk', lvlOf(s, h, 'blk'));
+export const killChance = (s, h) => upgradeValue(h, 'kb', lvlOf(s, h, 'kb'));
+export const sunderPerStack = (s, h) => upgradeValue(h, 'sun', lvlOf(s, h, 'sun'));
+export const SUNDER_STACKS = 10;
+// One crit roll: returns the damage multiplier and what happened. Killing Blows double the crit; crits add Sunder.
+function critRoll(s, h) {
+  if (rng(s) >= critChance(s, h)) return { m: 1, crit: false, kb: false };
+  const kb = rng(s) < killChance(s, h);
+  const e = s.enemy, per = sunderPerStack(s, h);
+  if (e && per > 0) { e.sunder = Math.min(SUNDER_STACKS, (e.sunder || 0) + 1); e.sunderPer = Math.max(e.sunderPer || 0, per); }
+  return { m: critMult(s, h) * (kb ? 2 : 1), crit: true, kb };
+}
 export function costOf(h, id, lvl) { const u = upg(id); return u.baseCost * HEROES[h].costMult * Math.pow(u.growth, lvl - (u.start || 0)); }
 export function bulkCost(h, id, lvl, n) {
   const g = upg(id).growth;
@@ -324,6 +341,7 @@ function dmgTakenMult(s) { // multiplier on damage the enemy takes
   let m = 1;
   if (s.buff.mark > 0) m *= 1.3 + 0.1 * sk(s, 'mark');
   if (s.enemy && s.enemy.boss) m *= 1 + 0.15 * sk(s, 'assassin');
+  if (s.enemy && s.enemy.sunder) m *= 1 + s.enemy.sunder * s.enemy.sunderPer;
   return m;
 }
 function incomingMult(s) {
@@ -355,8 +373,10 @@ export function readiness(s, stage) {
   const veil = sk(s, 'veil') ? (2 + sk(s, 'veil')) / 40 * 0.7 : 0;
   const net = hit * (1 - veil) - regen;
   const ttd = net <= 0 ? Infinity : ehp / net;
-  const ratio = ttd / ttk;
-  const verdict = ratio >= 1.5 ? 'likely' : ratio >= 0.8 ? 'close' : 'notyet';
+  // bosses must also fall inside the time limit: the clock counts like the party's health
+  const lifeRatio = ttd / ttk, timeRatio = boss ? T.bossTimeLimit / ttk : Infinity;
+  const ratio = Math.min(lifeRatio, timeRatio * 1.3);
+  const verdict = lifeRatio >= 1.5 && timeRatio >= 1.15 ? 'likely' : lifeRatio >= 0.8 && timeRatio >= 0.9 ? 'close' : 'notyet';
   return { ttk, ttd, ratio, verdict };
 }
 
@@ -367,6 +387,7 @@ function spawnEnemy(s, ev) {
     const b = bossOf(st);
     s.enemy = { name: b.name, kind: b.kind, tint: b.tint, boss: true, hp: bossHp(st), maxHp: bossHp(st), extra: b };
     s.miracleUsed = false;
+    s.bossClock = T.bossTimeLimit;
     if (!isEndless(st)) queueStory(s, 'boss' + st);
   } else {
     const foes = bandOf(st).foes;
@@ -441,22 +462,23 @@ export function goToStage(s, stage) {
   return true;
 }
 
-function partyFalls(s, ev) {
+function partyFalls(s, ev, timeout = false) {
   s.stats.falls++;
   s.lastFallBoss = !!(s.enemy && s.enemy.boss);
   s.autoAdvance = false;
   s.stage = Math.max(1, s.stage - 1); s.kills = 0;
   s.enemy = null; s.recover = T.recoverTime;
-  for (const h of HERO_IDS) { s.heroes[h].hp = 0; s.heroes[h].down = 0; }
+  if (!timeout) for (const h of HERO_IDS) { s.heroes[h].hp = 0; s.heroes[h].down = 0; }
+  else s.recover = 0.8;
   for (const k in s.buff) s.buff[k] = 0;
-  ev.push({ t: 'fall' });
+  ev.push({ t: 'fall', timeout });
 }
 
 export const tapAllowed = s => s.settings.tapping !== false && s.stage <= T.tapUntilStage;
 export function tap(s, ev) {
   if (!tapAllowed(s) || !s.enemy || s.enemy.hp <= 0 || s.recover > 0) return false;
-  const crit = rng(s) < critChance(s, 'sable');
-  const dmg = tapDmg(s) * (crit ? critMult(s, 'sable') : 1) * dmgTakenMult(s);
+  const cr = critRoll(s, 'sable'), crit = cr.crit;
+  const dmg = tapDmg(s) * cr.m * dmgTakenMult(s);
   s.stats.taps++;
   ev.push({ t: 'tap', dmg, crit });
   damageEnemy(s, dmg, ev);
@@ -469,10 +491,10 @@ export function challengeBoss(s) {
 }
 
 function heroSwing(s, h, ev) {
-  const crit = rng(s) < critChance(s, h);
-  let dmg = heroDps(s, h) * T.swing[h] * (crit ? critMult(s, h) : 1) * dmgTakenMult(s);
+  const cr = critRoll(s, h), crit = cr.crit;
+  let dmg = heroDps(s, h) * T.swing[h] * cr.m * dmgTakenMult(s);
   if (h === 'orrin' && s.buff.bloodlet > 0) dmg *= 2 + 0.5 * sk(s, 'bloodlet');
-  ev.push({ t: 'swing', who: h, dmg, crit });
+  ev.push({ t: 'swing', who: h, dmg, crit, kb: cr.kb });
   damageEnemy(s, dmg, ev);
   if (h === 'sable' && s.enemy && rng(s) < 0.06 * sk(s, 'fangs')) {
     ev.push({ t: 'swing', who: h, dmg, crit, twin: true });
@@ -524,8 +546,14 @@ export function tick(s, dt, ev) {
     return;
   }
 
-  // auto-cast skills
+  // the boss clock: when it runs out the party falls back, like a fall, keeping everything
   const boss = s.enemy.boss;
+  if (boss) {
+    s.bossClock = (s.bossClock ?? T.bossTimeLimit) - dt;
+    if (s.bossClock <= 0) { ev.push({ t: 'timeout' }); partyFalls(s, ev, true); return; }
+  }
+
+  // auto-cast skills
   const auto = (id, cond = true) => { if (s.enemy && s.autoOwned[id] && s.auto[id] && cond && skillReady(s, id)) castSkill(s, id, ev); };
   // defence first, then attacks; attacks keep a mana reserve for healing when healing is on auto
   auto('salts', !!downed(s));
