@@ -1,36 +1,19 @@
-// Small synthesised sound effects plus the mixer. No files, starts after the first touch (iOS rule).
-// Mixer: sfx bus ("master" below, kept for the effects) and music bus, both into one main gain.
-let ctx = null, main = null, master = null, music = null, enabled = true, lastAt = {};
-let vol = { music: 0.6, sfx: 0.8 }, onReady = null, hidden = false;
+// Small synthesised sound effects. No files, starts after the first touch (iOS rule).
+// Same signal path as before the soundtrack: one gain straight into the speaker.
+let ctx = null, master = null, enabled = true, lastAt = {}, sfx = 0.8;
 
-function applyGains() {
-  if (!ctx) return; const t = ctx.currentTime;
-  main.gain.setTargetAtTime(enabled ? 1 : 0, t, 0.05);
-  master.gain.setTargetAtTime(0.35 * vol.sfx * 1.25, t, 0.05);
-  music.gain.setTargetAtTime(0.9 * vol.music * vol.music, t, 0.3);
-}
+const level = () => (enabled ? 0.35 * sfx * 1.25 : 0);
 export function setSound(on, musicVol, sfxVol) {
-  enabled = on;
-  if (musicVol !== undefined) vol.music = Math.max(0, Math.min(1, musicVol / 100));
-  if (sfxVol !== undefined) vol.sfx = Math.max(0, Math.min(1, sfxVol / 100));
-  applyGains();
+  enabled = on; if (sfxVol !== undefined) sfx = Math.max(0, Math.min(1, sfxVol / 100));
+  if (master) master.gain.value = level();
 }
-export const musicOn = () => enabled && vol.music > 0;
-// The music module asks for the context and its bus once audio is unlocked.
-export function whenReady(fn) { if (ctx) fn(ctx, music); else onReady = fn; }
+export const musicOn = () => false;
+export function whenReady() { /* no soundtrack for now */ }
+export function setHidden() { /* nothing to pause */ }
 export function unlock() {
-  if (ctx) { if (ctx.state !== 'running' && ctx.state !== 'closed' && !hidden) ctx.resume().catch(() => {}); return; }
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { ctx = new AC(); } // bigger buffers: no crackle when the phone is busy
-  main = ctx.createGain(); main.connect(ctx.destination);
-  master = ctx.createGain(); master.connect(main); music = ctx.createGain(); music.gain.value = 0; music.connect(main);
-  applyGains();
-  if (onReady) { const f = onReady; onReady = null; f(ctx, music); }
-}
-// Stop all sound while the app is in the background (saves battery, no music from a locked phone).
-export function setHidden(h) {
-  hidden = h; if (!ctx) return;
-  if (h) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
+  ctx = new AC(); master = ctx.createGain(); master.gain.value = level(); master.connect(ctx.destination);
 }
 let noiseBuf = null;
 function noise() {

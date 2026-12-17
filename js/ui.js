@@ -7,7 +7,7 @@ import { paintIcons } from './icons.js';
 import { exportCode, importCode, wipe } from './save.js';
 import { sprite } from './art.js';
 import * as A from './audio.js';
-import { CREDITS } from './music.js';
+import { CREDITS, SOUNDTRACK } from './music.js';
 
 const $ = id => document.getElementById(id);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -404,8 +404,8 @@ export class UI {
   build_settings() {
     const el = h(`<div>
       <div class="ph"><h2>Camp</h2><small class="saved"></small></div>
-      <div class="toggle" data-k="sound"><div>Sound<small>Switch off to silence music and effects.</small></div><button class="sw"></button></div>
-      <label class="slider"><span>Music</span><input type="range" min="0" max="100" step="5" data-k="music"><b></b></label>
+      <div class="toggle" data-k="sound"><div>Sound<small>Switch off to silence all sound.</small></div><button class="sw"></button></div>
+      ${SOUNDTRACK ? '<label class="slider"><span>Music</span><input type="range" min="0" max="100" step="5" data-k="music"><b></b></label>' : ''}
       <label class="slider"><span>Effects</span><input type="range" min="0" max="100" step="5" data-k="sfx"><b></b></label>
       <div class="toggle" data-k="shake"><div>Screen shake</div><button class="sw"></button></div>
       <div class="toggle" data-k="tapping"><div>Tapping<small>Tap the fight to help strike, on stages 1 to ${T.tapUntilStage} only. Switch off to hide it.</small></div><button class="sw"></button></div>
@@ -420,8 +420,8 @@ export class UI {
       </div>
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
-      <div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>
-      <p class="note">Ashveil 1.7 · an original game made for henk.</p>
+      ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
+      <p class="note">Ashveil 1.8 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
