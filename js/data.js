@@ -23,8 +23,9 @@ export const TUNE = {
   lateFrom: 25,                // after Lowgate the curves below take over
   lastFrom: 100,               // and from Highspire on, gentler again
   enemyHpGrowthLate: 1.30,
-  enemyHitGrowthLate: 1.30,
+  enemyHitGrowthLate: 1.32,
   enemyHpGrowthLast: 1.24,
+  enemyHitGrowthLast: 1.27,
   goldGrowthLate: 1.30,
   xpGrowthLate: 1.2,
   bossHpMult: 75,
@@ -42,7 +43,8 @@ export const TUNE = {
   bossXpMult: 10,
   // party
   swing: { sable: 0.8, orrin: 1.25, wren: 1.0 },
-  regenPerLevel: 0.0005,       // +0.05%/s per Regen level (each hero's base regen is in HEROES)
+  regenCostGrowth: 1.13,
+  regenGrowth: 1.1,            // each Regen level multiplies a hero's fixed healing per second
   baseCrit: 0.05,
   baseCritMult: 1.3,           // crits start at 130%
   tapShare: 0.5,               // a tap hits for this share of one Sable strike
@@ -75,17 +77,17 @@ export const TUNE = {
 };
 
 export const HEROES = {
-  // regen = share of the hero's own max health healed per second; each Regen level adds regenPerLevel on top.
-  sable: { name: 'Sable', dmg: 5, hp: 100, costMult: 1, regen: 0.012 },
-  orrin: { name: 'Brother Orrin', dmg: 4, hp: 130, costMult: 2, regen: 0.016 },
-  wren: { name: 'Wren', dmg: 3, hp: 90, costMult: 4, regen: 0.010 },
+  // regen = fixed health healed per second at Regen level 0 (not a share of health)
+  sable: { name: 'Sable', dmg: 5, hp: 100, costMult: 1, regen: 3 },
+  orrin: { name: 'Brother Orrin', dmg: 4, hp: 130, costMult: 2, regen: 4 },
+  wren: { name: 'Wren', dmg: 3, hp: 90, costMult: 4, regen: 2.5 },
 };
 
 // The same five Arms upgrades for each hero. Cost = baseCost * costMult * growth^level.
 export const UPGRADES = [
   { id: 'dmg', name: 'Damage', desc: 'Harder hits. Every 25 levels the bonus jumps.', baseCost: 6, growth: 1.075, start: 1 },
   { id: 'hp', name: 'Health', desc: 'More health for this hero.', baseCost: 12, growth: 1.11 },
-  { id: 'rgn', name: 'Regen', desc: 'Heals faster: +0.05% of health per second each level, up to +3%.', baseCost: 15, growth: 1.16, max: 60 },
+  { id: 'rgn', name: 'Regen', desc: 'Heals this hero a fixed amount every second, in and out of fights.', baseCost: 10, growth: TUNE.regenCostGrowth },
   { id: 'cc', name: 'Crit Chance', desc: '+1% chance to crit, up to 60%.', baseCost: 40, growth: 1.22, max: 55, fromStage: 50 },
   // Hidden until Crit Chance is maxed: a crit can become a Killing Blow that hits twice as hard.
   { id: 'kb', name: 'Killing Blow', desc: 'A crit has a chance to become a Killing Blow: twice the crit damage.', baseCost: 600, growth: 1.24, max: 25, needs: 'cc' },
@@ -130,7 +132,7 @@ export const SKILLS = [
   { id: 'tonic', who: 'orrin', name: 'Grim Tonic', unlock: 20, max: 5,
     desc: r => `Party damage +${10 * r}%.` },
   { id: 'bonesetter', who: 'orrin', name: 'Bonesetter', unlock: 40, max: 5,
-    desc: r => `Fallen heroes get up ${r * 1.5}s sooner. Regeneration +${0.3 * r}%/s.` },
+    desc: r => `Fallen heroes get up ${r * 1.5}s sooner. Healing +${10 * r}%.` },
   { id: 'salts', who: 'orrin', name: 'Smelling Salts', unlock: 60, active: true, cd: 50, mana: 40, max: 5,
     desc: r => `Wakes a fallen hero at once with ${20 + 10 * r}% health.` },
   { id: 'faith', who: 'orrin', name: 'Iron Faith', unlock: 80, max: 5,

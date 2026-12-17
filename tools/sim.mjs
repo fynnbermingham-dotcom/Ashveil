@@ -8,7 +8,7 @@ const s = L.newState(12345); s.storyQueue = [];
 const dt = 1 / T.logicHz, ev = [];
 let t = 0, tapAcc = 0, lastProgressT = 0, lastMax = 1;
 const log = (...a) => { if (!quiet) console.log(`${(t / 60).toFixed(1).padStart(6)}m`, ...a); };
-const bossFirst = {};
+const bossFirst = {}, study = {};
 function shop() {
   for (let i = 0; i < 20; i++) { const u = SIGIL_USES.filter(u => L.canSpendSigil(s, u.id)).sort((a, b) => L.sigilCost(s, a.id) - L.sigilCost(s, b.id))[0]; if (!u) break; L.spendSigil(s, u.id); }
   for (const d of SKILLS) if (d.active && L.canBuyAuto(s, d.id) && L.autoCost(d.id) < s.gold * 0.5) L.buyAuto(s, d.id);
@@ -29,7 +29,7 @@ function shop() {
     const best = opts[0]; if (!best || best.c > s.gold) break; L.buy(s, best.h, best.id, 1);
   }
 }
-function ehp() { let e = 0; for (const h of L.HERO_IDS) if (L.heroActive(s, h)) e += L.maxHp(s, h) / (1 - L.resist(s, h)); return e; }
+function ehp() { let e = 0; for (const h of L.HERO_IDS) if (L.heroActive(s, h)) e += (L.maxHp(s, h) + L.regenPerSec(s, h) * 20) / (1 - L.resist(s, h)); return e; }
 function step() {
   if (taps > 0) { tapAcc += taps * dt; while (tapAcc >= 1) { tapAcc--; L.tap(s, ev); } }
   L.tick(s, dt, ev);
@@ -39,12 +39,23 @@ function step() {
   }
   ev.length = 0;
   if (Math.round(t / dt) % 40 === 0) { shop(); L.checkDeeds(s, ev); ev.length = 0; }
-  if (s.maxStage > lastMax) { lastMax = s.maxStage; lastProgressT = t; }
+  if (s.maxStage > lastMax) {
+    lastMax = s.maxStage; lastProgressT = t;
+    if (process.env.STUDY && s.maxStage % 10 === 0 && !study[s.maxStage]) {
+      const st = s.maxStage, act = L.HERO_IDS.filter(h => L.heroActive(s, h));
+      const hp = act.reduce((a, h) => a + L.maxHp(s, h), 0), rg = act.reduce((a, h) => a + L.regenPerSec(s, h), 0);
+      const res = act.reduce((a, h) => a + L.resist(s, h), 0) / act.length;
+      study[st] = { st, h: (t / 3600).toFixed(1), heroes: act.length, hp, regen: rg, res,
+        foeDps: L.enemyHit(st) / T.enemySwing * (1 - res), bossDps: L.bossHit(st) / T.bossSwing * (1 - res), foeHp: L.enemyHp(st), partyDps: L.partyAvgDps(s) };
+    }
+  }
   if (L.vowUnlocked(s) && t - lastProgressT > (process.env.STALL ? +process.env.STALL : 1200) && L.embersFor(s) >= Math.max(3, s.embers * (process.env.VOWFRAC ? +process.env.VOWFRAC : 0.2))) {
     const g = L.takeVow(s); log(`VOW #${s.vows} +${g.embers} embers +${g.sigils} sigils (total ${s.embers}) after max ${lastMax}`); lastMax = 1; lastProgressT = t;
   }
 }
 while (t < minutes * 60) { step(); t += dt; }
+if (process.env.STUDY) { const f = x => x.toExponential(2); console.log('stage hours heroes partyHP regenNow regen%ofFoeDps foeDps(after res) bossDps fightSecs survBossSecs');
+  for (const r of Object.values(study)) console.log([r.st, r.h, r.heroes, f(r.hp), f(r.regen), (r.regen / r.foeDps * 100).toFixed(0) + '%', f(r.foeDps), f(r.bossDps), (r.foeHp / r.partyDps).toFixed(1), (r.hp / r.bossDps).toFixed(0)].join(' ')); }
 const hrs = Object.fromEntries(Object.entries(bossFirst).filter(([k]) => k % 25 === 0 || k % 35 === 25).map(([k, v]) => [k, (v / 60).toFixed(1) + "h"]));
 console.log(`chapters/quarters: ${JSON.stringify(hrs)}`);
 console.log(`end ${minutes}m taps=${taps}: stage ${s.stage} max ${s.maxStage} lvl ${s.level} vows ${s.vows} embers ${s.embers} falls ${s.stats.falls} chapter ${s.stats.chapters} firstBeat(min) ${JSON.stringify(bossFirst)}`);

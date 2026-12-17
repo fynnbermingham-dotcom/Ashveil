@@ -421,7 +421,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       <div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>
-      <p class="note">Ashveil 1.5 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.6 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -495,7 +495,7 @@ function describe(s, hh, id, lvl, next) {
     switch (id) {
       case 'dmg': return fmt(L.upgradeValue(hh, 'dmg', l) * L.partyDmgMult(s)) + '/s';
       case 'hp': return fmt(L.upgradeValue(hh, 'hp', l) * L.hpMult(s)) + ' health';
-      case 'rgn': return (L.regenPct(s, hh, l) * 100).toFixed(2) + '%/s (' + fmt(L.maxHp(s, hh) * L.regenPct(s, hh, l)) + '/s)';
+      case 'rgn': return fmt(L.regenAt(s, hh, l)) + ' health/s';
       case 'cc': return Math.round(L.upgradeValue(hh, 'cc', l) * 100) + '% crit';
       case 'cd': return Math.round(L.upgradeValue(hh, 'cd', l) * 100) + '% crit hits';
       case 'res': return Math.round(L.upgradeValue(hh, 'res', l) * 100) + '% less damage';
