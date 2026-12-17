@@ -43,7 +43,7 @@ export const TUNE = {
   swing: { sable: 0.8, orrin: 1.25, wren: 1.0 },
   regenPerLevel: 0.0001,       // +0.01%/s regen per Health level (each hero's base regen is in HEROES)
   baseCrit: 0.05,
-  baseCritMult: 2,
+  baseCritMult: 1.3,           // crits start at 130%
   tapShare: 0.5,               // a tap hits for this share of one Sable strike
   holdTapRate: 7,
   tapUntilStage: 10,           // tapping only works on stages 1 to 10; after that the heroes fight alone
@@ -85,7 +85,7 @@ export const UPGRADES = [
   { id: 'dmg', name: 'Damage', desc: 'Harder hits. Every 25 levels the bonus jumps.', baseCost: 6, growth: 1.075, start: 1 },
   { id: 'hp', name: 'Health', desc: 'More health and faster healing for this hero.', baseCost: 12, growth: 1.11 },
   { id: 'cc', name: 'Crit Chance', desc: '+1% chance to crit, up to 60%.', baseCost: 40, growth: 1.22, max: 55 },
-  { id: 'cd', name: 'Crit Damage', desc: '+5% crit damage, up to 300%.', baseCost: 30, growth: 1.25, max: 20 },
+  { id: 'cd', name: 'Crit Damage', desc: '+5% crit damage, from 130% up to 300%.', baseCost: 30, growth: 1.18, max: 34 },
   { id: 'res', name: 'Resilience', desc: 'Shrugs off part of every blow.', baseCost: 25, growth: 1.14 },
 ];
 export const MILESTONE_EVERY = 25;
