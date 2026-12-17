@@ -82,7 +82,12 @@ function upcoming(s) {
   return list;
 }
 
+// The soundtrack is switched off for now (it screeched on henk's iPhone). Set to true to bring it back;
+// audio.js would then need its music bus again (see git history, version 1.7).
+export const SOUNDTRACK = false;
+
 export function createMusic() {
+  if (!SOUNDTRACK) return { update() {}, setHidden() {}, playing: null, recordedTime: null };
   let gen = null, ctx = null, out = null, want = null, playing = null, rec = null, recKey = null, since = 0, hidden = false;
   A.whenReady((c, o) => { ctx = c; out = o; gen = startScore(c, o); });
   function stopRec() { if (rec) { rec.stop(); rec = null; recKey = null; } }
