@@ -103,7 +103,7 @@ function frame(now) {
       holdAcc += dt * T.holdTapRate;
       while (holdAcc >= 1) { holdAcc--; L.tap(s, pending); }
     }
-    acc += dt;
+    acc += dt; L.countPlayTime(s, dt);
     while (acc >= STEP) { L.tick(s, STEP, pending); acc -= STEP; }
     deedAcc += dt; if (deedAcc > 1) { deedAcc = 0; L.checkDeeds(s, pending); }
   }

@@ -30,7 +30,7 @@ export function newState(now = Date.now()) {
     miracleUsed: false, mana: T.manaBase, autoOwned: {},
     perks: {}, sigils: 0, orrin: false, wren: false, bossesBeaten: {}, embers: 0, vows: 0,
     deeds: {}, seen: {}, storyQueue: ['intro'],
-    stats: { kills: 0, taps: 0, bossKills: 0, falls: 0, healed: 0, awayReturns: 0, chapters: 0, goldEarned: 0, playTime: 0 },
+    stats: { kills: 0, taps: 0, bossKills: 0, falls: 0, healed: 0, awayReturns: 0, chapters: 0, goldEarned: 0, playTime: 0, activeTime: 0, awayTime: 0, runTime: 0 },
     heroes: { sable: { hp: HEROES.sable.hp, down: 0 }, orrin: { hp: HEROES.orrin.hp, down: 0 }, wren: { hp: HEROES.wren.hp, down: 0 } },
     recover: 0, resting: false,
     swing: { sable: 0, orrin: 0.4, wren: 0.2, enemy: 0 },
@@ -54,6 +54,7 @@ export function migrate(s) {
     if (s.up[h][u.id] === undefined) s.up[h][u.id] = u.start || 0;
     if (u.max && s.up[h][u.id] > u.max) s.up[h][u.id] = u.max;
   }
+  if (s.stats && s.stats.activeTime === undefined) { s.stats.activeTime = s.stats.playTime || 0; s.stats.runTime = s.vows ? 0 : s.stats.playTime || 0; } // older saves: best guess
   const base = newState(s.created || Date.now());
   for (const k of Object.keys(base)) {
     if (s[k] === undefined) s[k] = base[k];
@@ -632,7 +633,7 @@ export function takeVow(s) {
   const gain = embersFor(s), sig = sigilsFor(s);
   if (gain <= 0) return null;
   s.embers += gain; s.sigils += sig; s.vows++;
-  s.stage = 1; s.maxStage = 1; s.kills = 0; s.gold = 0;
+  s.stage = 1; s.maxStage = 1; s.kills = 0; s.gold = 0; s.stats.runTime = 0;
   s.up = freshUps();
   s.enemy = null; s.spawnIn = 0.8; s.autoAdvance = true; s.lastFallBoss = false; s.resting = false;
   for (const h of HERO_IDS) { s.heroes[h].hp = maxHp(s, h); s.heroes[h].down = 0; }
@@ -671,11 +672,14 @@ export function catchUp(s, seconds) {
     addXp(s, xRate * rest, null);
     xpTotal += xRate * rest;
   }
-  s.stats.awayReturns++;
+  s.stats.awayReturns++; s.stats.awayTime += seconds; s.stats.runTime += seconds;
   res.gold = s.gold - g0; res.kills = s.stats.kills - k0; res.levels = s.level - l0; res.xp = xpTotal;
   res.stageTo = s.stage; res.falls = s.stats.falls - f0;
   return res;
 }
+
+// live play time, counted only while the game is open (offline time is added in catchUp)
+export function countPlayTime(s, dt) { s.stats.activeTime += dt; s.stats.runTime += dt; }
 
 // ---------- the "what next" goal ----------
 export function nextGoal(s) {

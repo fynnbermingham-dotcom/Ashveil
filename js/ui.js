@@ -411,6 +411,7 @@ export class UI {
       <div class="toggle" data-k="tapping"><div>Tapping<small>Tap the fight to help strike, on stages 1 to ${T.tapUntilStage} only. Switch off to hide it.</small></div><button class="sw"></button></div>
       <div class="toggle" data-k="holdTap"><div>Hold to keep striking<small>Keep your thumb on the fight to strike ${T.holdTapRate} times a second.</small></div><button class="sw"></button></div>
       <div class="toggle" data-k="autoChallenge"><div>Auto-challenge bosses<small>After a fall, walk back to the boss once the fight looks winnable.</small></div><button class="sw"></button></div>
+      <div class="card"><h3>Play time</h3><div class="stats ptime"></div></div>
       <div class="card"><h3>Your save</h3>
         <p>Saved on this phone every few seconds, with three rolling backups. iPhone can wipe web app data that goes unused for weeks, so copy a backup code into Notes now and then.</p>
         <div class="btnrow"><button class="plain" id="copyCode">Copy backup code</button><button class="plain" id="dlCode">Save as file</button></div>
@@ -421,7 +422,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.10 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.11 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -454,6 +455,9 @@ export class UI {
       const st = this.s;
       el.querySelectorAll('.toggle').forEach(t => { const k = t.dataset.k; setCls(t.querySelector('.sw'), 'on', k === 'autoChallenge' ? st.autoChallenge : st.settings[k]); });
       el.querySelectorAll('.slider input').forEach(r => { if (document.activeElement !== r && +r.value !== st.settings[r.dataset.k]) { r.value = st.settings[r.dataset.k]; r.nextElementSibling.textContent = r.value; } });
+      const ps = st.stats, since = (Date.now() - (st.created || Date.now())) / 1000;
+      el.querySelector('.ptime').innerHTML = statHtml([['Played', fmtTime(ps.activeTime)], ['Idle away', fmtTime(ps.awayTime)],
+        ['Total', fmtTime(ps.activeTime + ps.awayTime)], ['This oath', fmtTime(ps.runTime)], ['Began', fmtTime(since) + ' ago']]);
       setText(el.querySelector('.saved'), 'saved ' + fmtTime(Math.max(0, (Date.now() - st.savedAt) / 1000)) + ' ago');
     };
     return { el, update };
