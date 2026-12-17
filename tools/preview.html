@@ -1,0 +1,12 @@
+<!doctype html><body style="background:#333;margin:0"><canvas id=c width=900 height=520 style="image-rendering:pixelated"></canvas>
+<script type=module>
+import { sprite, drawText } from '../js/art.js';
+const c=document.getElementById('c'),x=c.getContext('2d');x.imageSmoothingEnabled=false;
+const list=[['sable'],['orrin'],['thug','cutpurse'],['rat','rat'],['thug','drowned'],['leech','leech'],['thug','husk'],['lantern','wretch'],['crow','crow'],['thug','noose'],['thug','zealot'],['lantern','tithe']];
+let px=4,py=4;
+for(const [k,t] of list){const s=sprite(k,t);x.drawImage(s.img,px,py,s.w*5,s.h*5);px+=s.w*5+8;if(px>800){px=4;py+=130;}}
+px=4;py=270;
+for(const [k,t,e] of [['rat','ratking',{crown:true}],['thug','mire',{veil:true}],['lantern','warden',{}],['thug','hangman',{noose:true}],['thug','bishop',{mitre:true}]]){const s=sprite(k,t,e);x.drawImage(s.img,px,py,s.w*3,s.h*3);px+=s.w*3+8;}
+const t=document.createElement('canvas');t.width=100;t.height=10;const tx=t.getContext('2d');drawText(tx,'123.4K 9M!',2,2,'#ecc96a');x.drawImage(t,500,440,400,40);
+window.done=true;
+</script>

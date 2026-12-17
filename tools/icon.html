@@ -1,0 +1,14 @@
+<!doctype html><body style="margin:0;background:#000"><canvas id=c></canvas><script type=module>
+import { sprite, PAL } from '../js/art.js';
+const size=+new URLSearchParams(location.search).get('s')||512;
+const c=document.getElementById('c');c.width=c.height=size;const x=c.getContext('2d');x.imageSmoothingEnabled=false;
+// 32x32 icon art, then scaled up by an integer-ish factor
+const g=document.createElement('canvas');g.width=g.height=32;const y=g.getContext('2d');y.imageSmoothingEnabled=false;
+y.fillStyle='#14090b';y.fillRect(0,0,32,32);
+// blood moon behind
+for(let dy=-11;dy<=11;dy++)for(let dx=-11;dx<=11;dx++){const d=Math.hypot(dx,dy);if(d<10.5){y.fillStyle=d<9?'#7c1a1d':'#5e1518';y.fillRect(16+dx,13+dy,1,1);}}
+y.fillStyle='#0c0a0f';y.fillRect(0,27,32,5);
+const s=sprite('sable');y.drawImage(s.img,6,4);
+x.drawImage(g,0,0,size,size);
+document.title='ready';
+</script>

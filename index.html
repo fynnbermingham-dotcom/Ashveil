@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ashveil">
+<meta name="theme-color" content="#0b0a0d">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+<title>Ashveil</title>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="res gold"><i class="ico" data-ico="coin"></i><b id="gold">0</b></div>
+    <div class="res sig" title="Sigils"><i class="ico" data-ico="sigil"></i><b id="sigils">0</b></div>
+    <div class="res emb" title="Embers"><i class="ico" data-ico="ember"></i><b id="embers">0</b></div>
+    <div class="lvl"><span>Lv <b id="level">1</b></span><div class="xpbar"><div id="xpfill"></div></div></div>
+  </header>
+
+  <div id="stagebar">
+    <button id="prevStage" class="arrow" aria-label="Previous stage">‹</button>
+    <div class="stageinfo">
+      <div class="stagetitle"><span id="stageNum">Stage 1</span> <span class="dot">·</span> <span id="place">The Gutterways</span></div>
+      <div id="pips"></div>
+    </div>
+    <button id="nextStage" class="arrow" aria-label="Next stage">›</button>
+  </div>
+
+  <div id="scenewrap">
+    <canvas id="scene" width="180" height="112"></canvas>
+    <div id="foe"><span id="foeName"></span><span id="foeHp"></span></div>
+    <button id="pushToggle" class="chip"></button>
+    <div id="toasts"></div>
+  </div>
+
+  <div id="goal"><span id="goalText"></span><button id="goalBtn" class="chip hidden">Challenge</button></div>
+
+  <div id="skillbar"></div>
+
+  <main id="panel"></main>
+
+  <nav id="tabs">
+    <button data-tab="upgrades" class="on"><i class="ico" data-ico="blade"></i><span>Arms</span></button>
+    <button data-tab="skills"><i class="ico" data-ico="eye"></i><span>Skills</span><em class="badge hidden"></em></button>
+    <button data-tab="party"><i class="ico" data-ico="hood"></i><span>Party</span><em class="badge hidden"></em></button>
+    <button data-tab="vow"><i class="ico" data-ico="ember"></i><span>Vow</span><em class="badge hidden"></em></button>
+    <button data-tab="deeds"><i class="ico" data-ico="scroll"></i><span>Deeds</span></button>
+    <button data-tab="settings"><i class="ico" data-ico="cog"></i><span>Camp</span></button>
+  </nav>
+</div>
+
+<div id="modal" class="hidden"><div class="sheet"><div id="modalBody"></div><button id="modalNext" class="big">Continue</button></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
