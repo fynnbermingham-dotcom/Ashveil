@@ -100,7 +100,7 @@ export function bossOf(stage) {
 const grow = (stage, early, late, last = late) => Math.pow(early, Math.min(stage, T.lateFrom) - 1)
   * Math.pow(late, Math.max(0, Math.min(stage, T.lastFrom) - T.lateFrom)) * Math.pow(last, Math.max(0, stage - T.lastFrom));
 export const enemyHp = stage => T.enemyHpBase * grow(stage, T.enemyHpGrowth, T.enemyHpGrowthLate, T.enemyHpGrowthLast);
-export const enemyHit = stage => T.enemyHitBase * grow(stage, T.enemyHitGrowth, T.enemyHitGrowthLate, T.enemyHpGrowthLast);
+export const enemyHit = stage => T.enemyHitBase * grow(stage, T.enemyHitGrowth, T.enemyHitGrowthLate, T.enemyHitGrowthLast);
 export const enemyGold = stage => T.goldBase * grow(stage, T.goldGrowth, T.goldGrowthLate);
 export const enemyXp = stage => T.xpBase * grow(stage, T.xpGrowth, T.xpGrowthLate);
 export const bossHp = stage => enemyHp(stage) * T.bossHpMult;
@@ -152,8 +152,9 @@ export function resist(s, h) { // share of damage removed
   return 1 - (1 - r) * (1 - 0.05 * sk(s, 'faith'));
 }
 // Each hero heals on their own: a base rate per hero, more per Regen level, plus Orrin's Bonesetter.
-export function regenPct(s, h, lvl = s.up[h].rgn) { return HEROES[h].regen + T.regenPerLevel * lvl + 0.003 * sk(s, 'bonesetter'); }
-export function regenPerSec(s, h) { return maxHp(s, h) * regenPct(s, h); }
+// Fixed healing per second: each hero's own base, multiplied per Regen level, plus levels and Bonesetter.
+export function regenAt(s, h, lvl) { return HEROES[h].regen * Math.pow(T.regenGrowth, lvl) * hpMult(s) * (1 + 0.1 * sk(s, 'bonesetter')); }
+export function regenPerSec(s, h) { return regenAt(s, h, s.up[h].rgn); }
 export function avgDps(s, h) {
   const base = heroDps(s, h), cc = critChance(s, h), cm = critMult(s, h);
   const twice = h === 'sable' ? 1 + 0.06 * sk(s, 'fangs') : 1;
