@@ -74,6 +74,7 @@ export class UI {
   }
   updateSkillbar() {
     const s = this.s;
+    setCls($('skillbar'), 'hidden', !this.skillBtns.some(k => s.skills[k.d.id] > 0 && (!k.d.needs || s.perks[k.d.needs])));
     for (const k of this.skillBtns) {
       const { d, b, fill, au } = k;
       const hidden = (d.needs && !s.perks[d.needs]) || s.skills[d.id] === 0;
