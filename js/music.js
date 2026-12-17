@@ -24,12 +24,12 @@ function getBlob(key) {
 }
 function recordedPlayer(ctx, out, url) {
   // Two <audio> elements take turns so the loop point is a 4 s crossfade, not a gap.
-  const XF = 4, bus = ctx.createGain(); bus.gain.value = 0.0001; bus.connect(out);
+  const XF = 4, bus = ctx.createGain(), LEVEL = 1.4; // recordings sit a little under the generated mix bus.gain.value = 0.0001; bus.connect(out);
   const els = [0, 1].map(() => { const a = new Audio(url); a.preload = 'auto'; a.playsInline = true; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g).connect(bus); return { a, g }; });
   let cur = 0, timer = null, stopped = false;
   const fade = (g, to, s) => { const t = ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(to, t + s); };
   function start(i) { const e = els[i]; e.a.currentTime = 0; e.a.play().catch(() => {}); fade(e.g, 1, i === cur && !timer ? 0.05 : XF); }
-  start(0); fade(bus.gain, 1, 3);
+  start(0); fade(bus.gain, LEVEL, 3);
   timer = setInterval(() => {
     const e = els[cur]; if (stopped || !e.a.duration) return;
     if (e.a.currentTime > e.a.duration - XF - 0.3) { const old = e; cur = 1 - cur; start(cur); fade(old.g, 0, XF); setTimeout(() => old.a.pause(), XF * 1000 + 200); }

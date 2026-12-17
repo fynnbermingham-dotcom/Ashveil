@@ -1,5 +1,5 @@
-// Ashveil's generated score: a dark bed (drone, wind, bells, choir) under a beat, a bassline and a
-// written melody per track. Songs run in sections (intro, groove, theme A A B A, breakdown) and loop,
+// Ashveil's generated score, dark phonk: a grim bed (drone, wind, bells, choir) under trap drums,
+// a distorted 808 and a written cowbell (or lute, choir) hook per track. Songs run in sections (intro, groove, theme A A B A, breakdown) and loop,
 // so the hook comes back often enough to stick but never plays for hours without a break.
 // startScore(ctx, out) -> { set(name), stop(), prerender(sec) }. Tracks crossfade over ~3 s.
 const N = m => 440 * Math.pow(2, (m - 69) / 12);
@@ -12,56 +12,56 @@ const _ = null, o = '.'; // rest, hold
 // Progressions: scale step of each bar's chord root (4 bars). Drums: 16 steps per bar.
 export const TRACKS = {
   lowgate: { // grim walled city: half-time groove, tolling bell
-    root: 50, scale: 'aeolian', bpm: 86, prog: [0, 5, 2, 6], lead: 'lead', drone: [0, 7], cut: 420, wind: 0.03, bell: true,
-    kick: 'x.....x...x.....', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x.....x.x.....x.',
+    root: 50, scale: 'aeolian', bpm: 138, prog: [0, 5, 2, 6], lead: 'cowbell', drone: [0, 7], cut: 420, wind: 0.03, bell: true,
+    kick: 'x.....x...x.....', snare: '........x.......', hat: 'x.x.x.x.x.x.xxxx', bass: 'x.....x...x...x.',
     A: [[0, o, 2, 4, 7, o, 4, o], [5, o, 4, o, 2, o, 0, o], [4, o, 2, 4, 6, o, 4, o], [3, o, 1, o, -1, o, _, _]],
     B: [[7, o, 7, 6, 7, o, 9, o], [7, o, 6, o, 5, o, 4, o], [4, o, 6, o, 9, o, 8, o], [8, o, o, o, 6, o, _, _]],
   },
   harbour: { // Saltreach docks: a sea-shanty lilt over rolling waves
-    root: 53, scale: 'dorian', bpm: 96, prog: [0, 6, 0, 4], lead: 'pluck', drone: [0, 7], cut: 380, sea: 0.08, gull: true, swing: 0.18,
-    kick: 'x.....x.x.......', snare: '....x.......x..x', hat: 'x.x.x.x.x.x.x.x.', bass: 'x...x...x...x.x.',
+    root: 53, scale: 'dorian', bpm: 132, prog: [0, 6, 0, 4], lead: 'cowbell', drone: [0, 7], cut: 380, sea: 0.08, gull: true, swing: 0.18,
+    kick: 'x.....x.x.......', snare: '........x.......', hat: 'x.x.x.x.x.xxx.x.', bass: 'x.....x.x...x...',
     A: [[4, o, 4, 4, 4, 3, 2, o], [1, o, 1, 1, 1, 2, 3, o], [4, o, 4, 4, 4, 3, 2, 3], [4, o, 1, o, 0, o, _, _]],
     B: [[7, o, 6, 4, 7, o, 6, 4], [6, o, 5, 3, 6, o, 4, o], [7, o, 6, 4, 2, o, 4, 5], [4, o, 1, o, 0, o, _, _]],
   },
   hollow: { // the Hollow Road: tribal toms, a lonely flute
-    root: 52, scale: 'phrygian', bpm: 100, prog: [0, 1, 0, 6], lead: 'flute', drone: [0, 7], cut: 340, wind: 0.08,
-    kick: 'x..x..x...x..x..', tom: '....x.......x.x.', hat: '..x...x...x...x.', bass: 'x..x..x...x.....',
+    root: 52, scale: 'phrygian', bpm: 140, prog: [0, 1, 0, 6], lead: 'cowbell', drone: [0, 7], cut: 340, wind: 0.08,
+    kick: 'x..x..x...x.....', snare: '........x.......', tom: '....x.......x.x.', hat: 'x.x.x.x.x.x.xxxx', bass: 'x..x..x...x...x.',
     A: [[0, o, 1, o, 0, -1, 0, o], [1, o, 3, o, 2, o, 1, o], [0, o, 1, 2, 3, o, 4, 3], [2, o, 1, o, 0, o, _, _]],
     B: [[4, o, o, 5, 4, o, 3, o], [5, o, o, 6, 5, o, 4, 3], [4, o, 3, o, 2, o, 1, o], [1, o, o, 0, 0, o, _, _]],
   },
   highspire: { // cathedral city: processional drums, choir and bells
-    root: 55, scale: 'aeolian', bpm: 76, prog: [0, 5, 3, 4], lead: 'choir', drone: [0, 7, 12], cut: 600, bell: true, choirPad: true,
-    kick: 'x.......x.......', snare: '........x.....x.', hat: '....x.......x...', bass: 'x.......x...x...',
+    root: 55, scale: 'aeolian', bpm: 128, prog: [0, 5, 3, 4], lead: 'choir', drone: [0, 7, 12], cut: 600, bell: true, choirPad: true,
+    kick: 'x.......x.x.....', snare: '........x.......', hat: 'x.x.x.x.x.x.xxxx', bass: 'x.......x.x...x.',
     A: [[4, o, o, o, 3, o, 2, o], [2, o, o, o, 0, o, 2, o], [3, o, 4, o, 5, o, 3, o], [4, o, o, o, o, o, _, _]],
     B: [[7, o, o, o, 6, o, 5, o], [7, o, o, o, 4, o, 5, o], [5, o, 4, o, 3, o, 5, o], [4, o, o, o, 1, o, _, _]],
   },
   catacombs: { // Ossuary Deeps: a heartbeat, dripping water, bone-xylophone hook
-    root: 45, scale: 'harmonic', bpm: 72, prog: [0, 5, 3, 4], lead: 'bone', drone: [0, 7], cut: 260, drip: true, wind: 0.02,
-    kick: 'x..x............', snare: '............x...', hat: '......x.......x.', bass: 'x..x....x.......',
+    root: 45, scale: 'harmonic', bpm: 126, prog: [0, 5, 3, 4], lead: 'cowbell', drone: [0, 7], cut: 260, drip: true, wind: 0.02,
+    kick: 'x..x......x.....', snare: '........x.......', hat: 'x.x.x.x.x.x.x.xx', bass: 'x..x......x...x.',
     A: [[0, 2, 4, 2, 0, o, 6, o], [0, 2, 5, 2, 0, o, _, _], [0, 2, 3, 2, 0, o, -1, o], [-3, o, -1, o, 0, o, _, _]],
     B: [[7, o, 6, o, 4, o, 2, o], [5, o, 4, o, 2, o, 0, o], [3, o, 2, o, 0, o, -1, o], [-1, o, o, o, _, _, _, _]],
   },
   pale: { // the Pale Throne: heavy march, eastern scale, choir
-    root: 48, scale: 'hijaz', bpm: 90, prog: [0, 1, 0, 6], lead: 'lead', drone: [0, 1, 7], cut: 380, wind: 0.03, choirPad: true,
-    kick: 'x.....x...x..x..', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bass: 'x.x...x.x.x.....',
+    root: 48, scale: 'hijaz', bpm: 142, prog: [0, 1, 0, 6], lead: 'cowbell', drone: [0, 1, 7], cut: 380, wind: 0.03, choirPad: true,
+    kick: 'x.....x...x..x..', snare: '........x.......', hat: 'x.x.x.x.x.x.xxxx', bass: 'x.x...x...x..x..',
     A: [[0, o, 1, 2, 1, o, 0, o], [1, o, 2, 3, 4, o, 3, 2], [1, 2, 1, 0, -1, o, 0, o], [1, o, o, o, 0, o, _, _]],
     B: [[4, o, 5, o, 4, o, 2, o], [4, o, 5, 4, 3, o, 2, o], [1, o, 2, o, 3, o, 2, 1], [0, o, o, o, _, _, _, _]],
   },
   camp: { // between fights and on the story pages: fire, soft lute, the Ashveil theme
-    root: 50, scale: 'dorian', bpm: 78, prog: [0, 3, 6, 4], lead: 'pluck', drone: [0, 7], cut: 520, fire: true, wind: 0.015, soft: true,
-    kick: 'x.......x.x.....', snare: '....x.......x...', hat: '', bass: 'x.......x.......',
+    root: 50, scale: 'dorian', bpm: 120, prog: [0, 3, 6, 4], lead: 'pluck', drone: [0, 7], cut: 520, fire: true, wind: 0.015, soft: true,
+    kick: 'x.......x.x.....', snare: '........x.......', hat: 'x...x...x...x...', bass: 'x.......x.x.....',
     A: [[0, o, 2, 4, 7, o, 4, o], [5, o, 4, o, 3, o, o, o], [6, o, 4, o, 3, o, 1, o], [2, o, o, o, _, _, _, _]],
     B: [[4, o, 5, o, 6, o, 7, o], [8, o, 7, o, 5, o, o, o], [6, o, 5, o, 4, o, 3, o], [4, o, o, o, _, _, _, _]],
   },
   boss: { // every boss: driving drums, string ostinato, brass-like lead
-    root: 50, scale: 'harmonic', bpm: 124, prog: [0, 5, 3, 4], lead: 'brass', drone: [0, 7], cut: 700, choirPad: true, fight: true,
-    kick: 'x...x...x...x.x.', snare: '....x.......x...', tom: '..............xx', hat: 'x.x.x.x.x.x.x.x.', bass: 'xxxxxxxxxxxxxxxx',
+    root: 50, scale: 'harmonic', bpm: 150, prog: [0, 5, 3, 4], lead: 'cowbell', drone: [0, 7], cut: 700, choirPad: true, fight: true,
+    kick: 'x.....x.x.x.....', snare: '....x.......x...', tom: '..............xx', hat: 'xxx.x.xxx.x.xxxx', bass: 'x.....x.x.x...x.',
     A: [[0, o, o, 0, 2, o, 4, o], [5, o, o, 4, 2, o, 0, o], [3, o, o, 2, 3, o, 4, o], [6, o, o, o, 4, o, o, o]],
     B: [[7, o, 6, o, 4, o, 2, o], [5, o, 4, o, 2, o, 0, o], [3, o, 4, o, 5, o, 6, o], [7, o, o, o, 6, o, o, o]],
   },
   bossFinal: {
-    root: 48, scale: 'hijaz', bpm: 132, prog: [0, 1, 6, 1], lead: 'brass', drone: [0, 1, 7], cut: 800, choirPad: true, fight: true,
-    kick: 'x..x..x.x..x..x.', snare: '....x.......x...', tom: '............xxxx', hat: 'x.x.x.x.x.x.x.x.', bass: 'xxxxxxxxxxxxxxxx',
+    root: 48, scale: 'hijaz', bpm: 156, prog: [0, 1, 6, 1], lead: 'cowbell', drone: [0, 1, 7], cut: 800, choirPad: true, fight: true,
+    kick: 'x..x..x.x..x....', snare: '....x.......x...', tom: '............xxxx', hat: 'xxx.x.xxx.x.xxxx', bass: 'x..x..x.x..x..x.',
     A: [[0, o, 1, o, 2, o, 1, 0], [1, o, o, 2, 1, o, 0, o], [-1, o, 0, o, 1, o, 2, o], [1, o, o, o, o, o, _, _]],
     B: [[4, o, 5, 4, 2, o, 1, o], [4, o, 5, 4, 2, o, 1, o], [0, o, 1, 2, 3, o, 4, o], [5, o, o, o, 4, o, o, o]],
   },
@@ -70,7 +70,8 @@ export const TRACKS = {
 const FORM = [['intro', 4], ['groove', 4], ['A', 4], ['A2', 4], ['B', 4], ['A', 4], ['break', 8], ['groove', 4], ['B', 4], ['A2', 4], ['break', 4]];
 const FIGHT_FORM = [['groove', 2], ['A', 4], ['A2', 4], ['B', 4], ['A', 4], ['groove', 2], ['B', 4], ['A2', 4]];
 
-export function startScore(ctx, out) {
+export function startScore(ctx, dest) {
+  const out = ctx.createDynamicsCompressor(); out.threshold.value = -10; out.knee.value = 6; out.ratio.value = 8; out.attack.value = 0.003; out.release.value = 0.2; out.connect(dest);
   const rnd = (a, b) => a + Math.random() * (b - a);
   // shared reverb from a generated impulse
   const verb = ctx.createConvolver(), len = ctx.sampleRate * 3.5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -83,6 +84,10 @@ export function startScore(ctx, out) {
   for (let i = 0; i < wd.length; i++) wd[i] = Math.random() * 2 - 1;
   const src = (buf, t, loop) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = !!loop; s.start(t, loop ? Math.random() * 2 : 0); return s; };
   function lfo(param, rate, depth, t) { const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = rate; g.gain.value = depth; l.connect(g).connect(param); l.start(t); return l; }
+  const drive = ctx.createWaveShaper(), curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(3.2 * x); }
+  drive.curve = curve; drive.oversample = '2x';
+  const lowOut = ctx.createGain(); lowOut.gain.value = 0.2; drive.connect(lowOut).connect(out);
   let cur = null, timer = null;
 
   // ---------- the bed: drone, wind or sea, choir pad ----------
@@ -112,8 +117,9 @@ export function startScore(ctx, out) {
       const voices = [0, 1, 2].map(() => { const v = ctx.createOscillator(); v.type = 'sawtooth'; v.connect(mix); v.start(t); nodes.push(v, lfo(v.detune, rnd(4, 5.5), 9, t)); return v; });
       pad = { cg, voices };
     }
+    const low = ctx.createGain(); low.gain.setValueAtTime(0.0001, t); low.gain.exponentialRampToValueAtTime(1, t + 3); low.connect(drive);
     const form = def.fight ? FIGHT_FORM : FORM;
-    return { def, name, bus, nodes, pad, form, sec: 0, secBar: 0, bar: 0, step: 0, next: t + 0.1, nextBell: t + rnd(4, 9), nextDrip: t + 1, nextFire: t, nextGull: t + rnd(8, 15) };
+    return { def, name, bus, low, nodes, pad, form, sec: 0, secBar: 0, bar: 0, step: 0, next: t + 0.1, nextBell: t + rnd(4, 9), nextDrip: t + 1, nextFire: t, nextGull: t + rnd(8, 15) };
   }
 
   // ---------- instruments ----------
@@ -128,19 +134,24 @@ export function startScore(ctx, out) {
     env(g, t, 0.002, 0.22 * v, 0.22); n.connect(bp).connect(g).connect(c.bus); g.connect(verb); n.stop(t + 0.3);
     const b = ctx.createOscillator(), bg = ctx.createGain(); b.frequency.setValueAtTime(220, t); b.frequency.exponentialRampToValueAtTime(140, t + 0.08);
     env(bg, t, 0.002, 0.12 * v, 0.12); b.connect(bg).connect(c.bus); b.start(t); b.stop(t + 0.15);
+    [0, 0.012, 0.024].forEach(o2 => { const cn = src(white, t + o2), cb = ctx.createBiquadFilter(), cg = ctx.createGain(); cb.type = 'bandpass'; cb.frequency.value = 1200; cb.Q.value = 1.5; env(cg, t + o2, 0.001, 0.16 * v, 0.09); cn.connect(cb).connect(cg).connect(c.bus); cg.connect(verb); cn.stop(t + o2 + 0.12); });
   }
   function hat(c, t, v = 1) {
     const n = src(white, t), hp = ctx.createBiquadFilter(), g = ctx.createGain(); hp.type = 'highpass'; hp.frequency.value = 7000;
-    env(g, t, 0.001, 0.05 * v, 0.05); n.connect(hp).connect(g).connect(c.bus); n.stop(t + 0.08);
+    env(g, t, 0.001, 0.075 * v, 0.05); n.connect(hp).connect(g).connect(c.bus); n.stop(t + 0.08);
   }
   function tom(c, t, v = 1) {
     const s = ctx.createOscillator(), g = ctx.createGain(); s.frequency.setValueAtTime(160, t); s.frequency.exponentialRampToValueAtTime(70, t + 0.25);
     env(g, t, 0.003, 0.32 * v, 0.5); s.connect(g).connect(c.bus); g.connect(verb); s.start(t); s.stop(t + 0.55);
   }
-  function bass(c, t, midi, d) {
-    const s = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.type = 'sawtooth'; s.frequency.value = N(midi);
-    f.type = 'lowpass'; f.Q.value = 4; f.frequency.setValueAtTime(c.def.fight ? 900 : 600, t); f.frequency.exponentialRampToValueAtTime(120, t + d);
-    env(g, t, 0.005, c.def.fight ? 0.09 : 0.12, d); s.connect(f).connect(g).connect(c.bus); s.start(t); s.stop(t + d + 0.05);
+  function bass(c, t, midi, d, glideTo) { // distorted 808: sine with a pitch punch, long tail, optional glide
+    const s = ctx.createOscillator(), g = ctx.createGain(), f = N(midi);
+    s.frequency.setValueAtTime(f * 2.2, t); s.frequency.exponentialRampToValueAtTime(f, t + 0.04);
+    if (glideTo) { s.frequency.setValueAtTime(f, t + d * 0.55); s.frequency.exponentialRampToValueAtTime(N(glideTo), t + d * 0.85); }
+    const pk = c.def.soft ? 0.32 : 0.5;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pk, t + 0.006); g.gain.setTargetAtTime(pk * 0.55, t + 0.05, d * 0.4); g.gain.setTargetAtTime(0.0001, t + d, 0.05);
+    const ch = c.low;
+    s.connect(g).connect(ch); s.start(t); s.stop(t + d + 0.3);
   }
   function lead(c, t, midi, d, kind) {
     const f = N(midi), g = ctx.createGain(), out2 = ctx.createGain(); out2.gain.value = c.def.soft ? 0.7 : 1; g.connect(out2).connect(c.bus); out2.connect(verb);
@@ -151,6 +162,11 @@ export function startScore(ctx, out) {
         const s = ctx.createOscillator(), pg = ctx.createGain(); s.type = type; s.frequency.value = f * r; pg.gain.value = a; s.connect(pg).connect(g); s.start(t); s.stop(t + ring + 0.1);
       });
       env(g, t, 0.004, 0.11, ring); return;
+    }
+    if (kind === 'cowbell') { // the phonk cowbell: two detuned squares through a bandpass, short ring
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = Math.min(3400, f * 3); bp.Q.value = 1.1; bp.connect(g);
+      [1, 1.48].forEach(r => { const s = ctx.createOscillator(); s.type = 'square'; s.frequency.value = f * 2 * r; s.connect(bp); s.start(t); s.stop(t + 0.5); });
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.002); g.gain.exponentialRampToValueAtTime(0.09, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.45, d + 0.15)); return;
     }
     if (kind === 'flute') {
       const s = ctx.createOscillator(); s.type = 'sine'; s.frequency.value = f; vib(s, 7); s.connect(g); s.start(t); s.stop(t + d + 0.3);
@@ -177,6 +193,7 @@ export function startScore(ctx, out) {
   }
 
   // ---------- sequencer ----------
+  const sub = m => { while (m > 45) m -= 12; while (m < 33) m += 12; return m; }; // keep the 808 between A1 and A2
   const deg = (def, d) => { const sc = SC[def.scale], oc = Math.floor(d / 7); return def.root + 12 * oc + sc[((d % 7) + 7) % 7]; };
   function step(c, t) {
     const d = c.def, [sec] = c.form[c.sec], s16 = c.step, barIn = c.secBar % 4, spb = SPB(d);
@@ -184,12 +201,17 @@ export function startScore(ctx, out) {
     if (drums) {
       if (beatOn(d.kick)) kick(c, t, s16 === 0 ? 1 : 0.8);
       if (beatOn(d.snare) && sec !== 'groove' || beatOn(d.snare) && c.bar % 2) snare(c, t);
-      if (beatOn(d.hat)) hat(c, t, s16 % 4 === 0 ? 1 : 0.6);
+      if (beatOn(d.hat)) { hat(c, t, s16 % 4 === 0 ? 1 : 0.6); if (s16 >= 12 && c.bar % 2) hat(c, t + spb / 2, 0.45); }
       if (beatOn(d.tom)) tom(c, t);
     } else if (sec === 'break' && s16 === 0 && c.bar % 2 === 0 && !d.soft) kick(c, t, 0.5); // a heartbeat keeps the pulse
     const chord = d.prog[barIn];
-    if (sec !== 'intro' && beatOn(d.bass)) bass(c, t, deg(d, chord) - 12, spb * (d.fight ? 0.9 : 2.5));
-    if (sec === 'intro' && s16 === 0) bass(c, t, deg(d, chord) - 12, spb * 14);
+    if (sec !== 'intro' && beatOn(d.bass)) {
+      let gap = 1; while (s16 + gap < 16 && d.bass[s16 + gap] !== 'x') gap++;
+      const lastHit = s16 + gap >= 16, nextChord = d.prog[(barIn + 1) % 4];
+      const oct = s16 % 8 === 6 && Math.random() < 0.3 ? 12 : 0; // the odd octave jump
+      bass(c, t, sub(deg(d, chord)) + oct, spb * gap * 0.98, lastHit && nextChord !== chord && Math.random() < 0.6 ? sub(deg(d, nextChord)) : 0);
+    }
+    if (sec === 'intro' && s16 === 0 && barIn % 2 === 0) bass(c, t, sub(deg(d, chord)), spb * 24);
     // chord pad follows the progression
     if (c.pad && s16 === 0) { [0, 2, 4].forEach((iv, k) => c.pad.voices[k].frequency.setTargetAtTime(N(deg(d, chord + iv)), t, 0.15)); c.pad.cg.gain.setTargetAtTime(sec === 'intro' ? 0.03 : 0.05, t, 1); }
     // melody: eighth notes, on even 16ths
@@ -217,8 +239,9 @@ export function startScore(ctx, out) {
   function fadeOut(c, s = 3) {
     if (!c) return; const t = ctx.currentTime; c.dead = true;
     c.bus.gain.cancelScheduledValues(t); c.bus.gain.setValueAtTime(Math.max(0.0001, c.bus.gain.value), t); c.bus.gain.exponentialRampToValueAtTime(0.0001, t + s);
+    c.low.gain.cancelScheduledValues(t); c.low.gain.setValueAtTime(Math.max(0.0001, c.low.gain.value), t); c.low.gain.exponentialRampToValueAtTime(0.0001, t + s);
     if (c.pad) c.pad.cg.gain.setTargetAtTime(0, t, s / 4);
-    setTimeout(() => { c.nodes.forEach(n => { try { n.stop(); } catch (e) { /* already stopped */ } }); c.bus.disconnect(); if (c.pad) c.pad.cg.disconnect(); }, s * 1000 + 400);
+    setTimeout(() => { c.low.disconnect(); c.nodes.forEach(n => { try { n.stop(); } catch (e) { /* already stopped */ } }); c.bus.disconnect(); if (c.pad) c.pad.cg.disconnect(); }, s * 1000 + 400);
   }
   const offline = typeof OfflineAudioContext !== 'undefined' && ctx instanceof OfflineAudioContext;
   return {
