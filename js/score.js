@@ -76,7 +76,7 @@ export function startScore(ctx, dest) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   // shared reverb from a generated impulse
   // Big dark hall: 5 s tail, 30 ms pre-delay, highs rolled off, the washed-out phonk space.
-  const verbIn = ctx.createDelay(0.1), verb = ctx.createConvolver(), len = ctx.sampleRate * 5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  const verbIn = ctx.createDelay(0.1), verb = ctx.createConvolver(), len = ctx.sampleRate * 3.5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4); }
   verb.buffer = ir; verbIn.delayTime.value = 0.03;
   const verbTone = ctx.createBiquadFilter(); verbTone.type = 'lowpass'; verbTone.frequency.value = 3800;
@@ -91,12 +91,9 @@ export function startScore(ctx, dest) {
   for (let i = 0; i < wd.length; i++) wd[i] = Math.random() * 2 - 1;
   const src = (buf, t, loop) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = !!loop; s.start(t, loop ? Math.random() * 2 : 0); return s; };
   function lfo(param, rate, depth, t) { const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = rate; g.gain.value = depth; l.connect(g).connect(param); l.start(t); return l; }
-  const drive = ctx.createWaveShaper(), curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(3.2 * x); }
-  drive.curve = curve; drive.oversample = '2x';
+  const drive = ctx.createGain(); // 808 bus (the distortion is baked into the 808 sample)
   const lowOut = ctx.createGain(); lowOut.gain.value = 0.26; drive.connect(lowOut).connect(out);
   const lowVerb = ctx.createGain(); lowVerb.gain.value = 0.16; lowOut.connect(lowVerb).connect(verbIn);
-  const bellCurve = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 255.5 - 1; bellCurve[i] = Math.tanh(2 * x); }
   let cur = null, timer = null;
 
   // ---------- the bed: drone, wind or sea, choir pad ----------
@@ -135,33 +132,55 @@ export function startScore(ctx, dest) {
   // ---------- instruments ----------
   const SPB = def => 60 / def.bpm / 4; // seconds per 16th
   function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + d); }
-  function kick(c, t, v = 1) {
-    const s = ctx.createOscillator(), g = ctx.createGain(); s.frequency.setValueAtTime(130, t); s.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-    env(g, t, 0.003, 0.5 * v, 0.45); s.connect(g).connect(c.bus); s.start(t); s.stop(t + 0.5);
+  // Drums, 808 and cowbell are rendered once into small buffers and then just played back, pitched
+  // where needed. Building them from oscillators on every hit was too heavy for an iPhone's audio thread.
+  const S = {}, COW_REF = 660, SUB_REF = N(33);
+  function bake(len, draw) {
+    const o = new OfflineAudioContext(1, Math.ceil(sr * len), sr), d = o.createGain(); d.connect(o.destination);
+    const nz = o.createBuffer(1, sr, sr); nz.getChannelData(0).set(wd);
+    draw(o, d, t0 => { const x = o.createBufferSource(); x.buffer = nz; x.start(t0); return x; });
+    return o.startRendering();
   }
-  function snare(c, t, v = 1) {
-    const n = src(white, t), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8;
-    env(g, t, 0.002, 0.22 * v, 0.22); n.connect(bp).connect(g).connect(c.bus); g.connect(verbIn); n.stop(t + 0.3);
-    const b = ctx.createOscillator(), bg = ctx.createGain(); b.frequency.setValueAtTime(220, t); b.frequency.exponentialRampToValueAtTime(140, t + 0.08);
-    env(bg, t, 0.002, 0.12 * v, 0.12); b.connect(bg).connect(c.bus); b.start(t); b.stop(t + 0.15);
-    [0, 0.012, 0.024].forEach(o2 => { const cn = src(white, t + o2), cb = ctx.createBiquadFilter(), cg = ctx.createGain(); cb.type = 'bandpass'; cb.frequency.value = 1200; cb.Q.value = 1.5; env(cg, t + o2, 0.001, 0.16 * v, 0.09); cn.connect(cb).connect(cg).connect(c.bus); cg.connect(verbIn); cn.stop(t + o2 + 0.12); });
+  const benv = (g, t, a, peak, d) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + d); };
+  const ready = Promise.all([
+    bake(0.5, (o, d) => { const x = o.createOscillator(), g = o.createGain(); x.frequency.setValueAtTime(130, 0); x.frequency.exponentialRampToValueAtTime(42, 0.12); benv(g, 0, 0.003, 0.5, 0.45); x.connect(g).connect(d); x.start(0); }).then(b => S.kick = b),
+    bake(0.4, (o, d, nz) => {
+      const n = nz(0), bp = o.createBiquadFilter(), g = o.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8; benv(g, 0, 0.002, 0.22, 0.22); n.connect(bp).connect(g).connect(d);
+      const b = o.createOscillator(), bg = o.createGain(); b.frequency.setValueAtTime(220, 0); b.frequency.exponentialRampToValueAtTime(140, 0.08); benv(bg, 0, 0.002, 0.12, 0.12); b.connect(bg).connect(d); b.start(0);
+      [0, 0.012, 0.024].forEach(o2 => { const cn = nz(o2), cb = o.createBiquadFilter(), cg = o.createGain(); cb.type = 'bandpass'; cb.frequency.value = 1200; cb.Q.value = 1.5; benv(cg, o2, 0.001, 0.16, 0.09); cn.connect(cb).connect(cg).connect(d); });
+    }).then(b => S.snare = b),
+    bake(0.08, (o, d, nz) => { const n = nz(0), hp = o.createBiquadFilter(), g = o.createGain(); hp.type = 'highpass'; hp.frequency.value = 7000; benv(g, 0, 0.001, 0.075, 0.05); n.connect(hp).connect(g).connect(d); }).then(b => S.hat = b),
+    bake(0.6, (o, d) => { const x = o.createOscillator(), g = o.createGain(); x.frequency.setValueAtTime(160, 0); x.frequency.exponentialRampToValueAtTime(70, 0.25); benv(g, 0, 0.003, 0.32, 0.5); x.connect(g).connect(d); x.start(0); }).then(b => S.tom = b),
+    bake(0.45, (o, d) => { // phonk cowbell: two squares, bandpass, a little drive
+      const bp = o.createBiquadFilter(), hp = o.createBiquadFilter(), sh = o.createWaveShaper(), g = o.createGain(), cv = new Float32Array(512);
+      for (let i = 0; i < 512; i++) cv[i] = Math.tanh(2 * (i / 255.5 - 1)); sh.curve = cv;
+      bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.7; hp.type = 'highpass'; hp.frequency.value = 380; bp.connect(hp).connect(sh).connect(g).connect(d);
+      [1, 1.48].forEach(r => { const x = o.createOscillator(); x.type = 'square'; x.frequency.value = COW_REF * r; x.connect(bp); x.start(0); });
+      g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.22, 0.001); g.gain.exponentialRampToValueAtTime(0.06, 0.03); g.gain.exponentialRampToValueAtTime(0.0001, 0.38);
+    }).then(b => S.cow = b),
+    bake(3, (o, d) => { // distorted 808 on A1 with a pitch punch and a long tail
+      const x = o.createOscillator(), g = o.createGain(), sh = o.createWaveShaper(), cv = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) cv[i] = Math.tanh(3.2 * (i / 511.5 - 1)); sh.curve = cv;
+      x.frequency.setValueAtTime(SUB_REF * 2.2, 0); x.frequency.exponentialRampToValueAtTime(SUB_REF, 0.04);
+      g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.5, 0.006); g.gain.setTargetAtTime(0.27, 0.05, 0.5); g.gain.setTargetAtTime(0.0001, 2.6, 0.08);
+      x.connect(g).connect(sh).connect(d); x.start(0);
+    }).then(b => S.sub = b),
+  ]).catch(e => console.warn('music: could not prepare sounds', e && e.message));
+  function hit(buf, t, dest, vol = 1, rate = 1, sendVerb = 0) {
+    if (!buf) return null;
+    const x = ctx.createBufferSource(), g = ctx.createGain(); x.buffer = buf; x.playbackRate.value = rate; g.gain.value = vol;
+    x.connect(g).connect(dest); if (sendVerb) { const v = ctx.createGain(); v.gain.value = sendVerb; g.connect(v).connect(verbIn); }
+    x.start(t); x.onended = () => g.disconnect();
+    return { x, g };
   }
-  function hat(c, t, v = 1) {
-    const n = src(white, t), hp = ctx.createBiquadFilter(), g = ctx.createGain(); hp.type = 'highpass'; hp.frequency.value = 7000;
-    env(g, t, 0.001, 0.075 * v, 0.05); n.connect(hp).connect(g).connect(c.bus); n.stop(t + 0.08);
-  }
-  function tom(c, t, v = 1) {
-    const s = ctx.createOscillator(), g = ctx.createGain(); s.frequency.setValueAtTime(160, t); s.frequency.exponentialRampToValueAtTime(70, t + 0.25);
-    env(g, t, 0.003, 0.32 * v, 0.5); s.connect(g).connect(c.bus); g.connect(verbIn); s.start(t); s.stop(t + 0.55);
-  }
-  function bass(c, t, midi, d, glideTo) { // distorted 808: sine with a pitch punch, long tail, optional glide
-    const s = ctx.createOscillator(), g = ctx.createGain(), f = N(midi);
-    s.frequency.setValueAtTime(f * 2.2, t); s.frequency.exponentialRampToValueAtTime(f, t + 0.04);
-    if (glideTo) { s.frequency.setValueAtTime(f, t + d * 0.55); s.frequency.exponentialRampToValueAtTime(N(glideTo), t + d * 0.85); }
-    const pk = c.def.soft ? 0.32 : 0.5;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pk, t + 0.006); g.gain.setTargetAtTime(pk * 0.55, t + 0.05, d * 0.4); g.gain.setTargetAtTime(0.0001, t + d, 0.05);
-    const ch = c.low;
-    s.connect(g).connect(ch); s.start(t); s.stop(t + d + 0.3);
+  const kick = (c, t, v = 1) => hit(S.kick, t, c.bus, v);
+  const snare = (c, t, v = 1) => hit(S.snare, t, c.bus, v, 1, 1);
+  const hat = (c, t, v = 1) => hit(S.hat, t, c.bus, v);
+  const tom = (c, t, v = 1) => hit(S.tom, t, c.bus, v, 1, 1);
+  function bass(c, t, midi, d, glideTo) { // the 808 sample, pitched, cut to the note length, optional glide
+    const h = hit(S.sub, t, c.low, c.def.soft ? 0.64 : 1, N(midi) / SUB_REF); if (!h) return;
+    if (glideTo) { h.x.playbackRate.setValueAtTime(N(midi) / SUB_REF, t + d * 0.55); h.x.playbackRate.exponentialRampToValueAtTime(N(glideTo) / SUB_REF, t + d * 0.85); }
+    h.g.gain.setTargetAtTime(0.0001, t + d, 0.05); h.x.stop(t + d + 0.4);
   }
   function lead(c, t, midi, d, kind) {
     const f = N(midi), g = ctx.createGain(), out2 = ctx.createGain(); out2.gain.value = c.def.soft ? 0.7 : 1; g.connect(out2).connect(c.bus); out2.connect(verbIn);
@@ -173,13 +192,10 @@ export function startScore(ctx, dest) {
       });
       env(g, t, 0.004, 0.11, ring); return;
     }
-    if (kind === 'cowbell') { // the phonk cowbell: two detuned squares through a bandpass, short ring
+    if (kind === 'cowbell') { // the baked cowbell, pitched into the 440 to 900 Hz range, into the echo
       let base = f; while (base < 440) base *= 2; while (base > 900) base /= 2;
-      const bp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.7; hp.type = 'highpass'; hp.frequency.value = 380;
-      const sh = ctx.createWaveShaper(); sh.curve = bellCurve; bp.connect(hp).connect(sh).connect(g);
-      [1, 1.48].forEach(r => { const s = ctx.createOscillator(); s.type = 'square'; s.frequency.value = base * r; s.connect(bp); s.start(t); s.stop(t + 0.6); });
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.001); g.gain.exponentialRampToValueAtTime(0.06, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
-      const wet = ctx.createGain(); wet.gain.value = 0.9; g.connect(wet).connect(echo); out2.gain.value *= 0.9; return;
+      const h = hit(S.cow, t, out2, 0.9, base / COW_REF); if (h) { const wet = ctx.createGain(); wet.gain.value = 0.9; h.g.connect(wet).connect(echo); h.x.onended = () => { h.g.disconnect(); out2.disconnect(); }; }
+      g.disconnect(); return;
     }
     if (kind === 'flute') {
       const s = ctx.createOscillator(); s.type = 'sine'; s.frequency.value = f; vib(s, 7); s.connect(g); s.start(t); s.stop(t + d + 0.3);
@@ -264,7 +280,8 @@ export function startScore(ctx, dest) {
       if (cur && !timer && !offline) timer = setInterval(() => tick(), 50);
       if (cur) tick();
     },
-    prerender(sec) { tick(sec); }, // fills an OfflineAudioContext, for tools/music-render
+    ready, // resolves when the drum, 808 and cowbell sounds are prepared
+    prerender(sec) { tick(sec); }, // fills an OfflineAudioContext, for tests
     stop() { fadeOut(cur, 1.5); cur = null; clearInterval(timer); timer = null; },
   };
 }
