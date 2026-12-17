@@ -40,9 +40,11 @@ function step() {
   ev.length = 0;
   if (Math.round(t / dt) % 40 === 0) { shop(); L.checkDeeds(s, ev); ev.length = 0; }
   if (s.maxStage > lastMax) { lastMax = s.maxStage; lastProgressT = t; }
-  if (L.vowUnlocked(s) && t - lastProgressT > 600 && L.embersFor(s) >= Math.max(3, s.embers * 0.5)) {
+  if (L.vowUnlocked(s) && t - lastProgressT > (process.env.STALL ? +process.env.STALL : 600) && L.embersFor(s) >= Math.max(3, s.embers * 0.5)) {
     const g = L.takeVow(s); log(`VOW #${s.vows} +${g.embers} embers +${g.sigils} sigils (total ${s.embers}) after max ${lastMax}`); lastMax = 1; lastProgressT = t;
   }
 }
 while (t < minutes * 60) { step(); t += dt; }
+const hrs = Object.fromEntries(Object.entries(bossFirst).filter(([k]) => k % 25 === 0 || k % 35 === 25).map(([k, v]) => [k, (v / 60).toFixed(1) + "h"]));
+console.log(`chapters/quarters: ${JSON.stringify(hrs)}`);
 console.log(`end ${minutes}m taps=${taps}: stage ${s.stage} max ${s.maxStage} lvl ${s.level} vows ${s.vows} embers ${s.embers} falls ${s.stats.falls} chapter ${s.stats.chapters} firstBeat(min) ${JSON.stringify(bossFirst)}`);

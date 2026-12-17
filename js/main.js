@@ -78,6 +78,7 @@ function handle(ev) {
       case 'level': A.play('level'); game.ui.toast(`Level ${e.level}. A skill point to spend.`); break;
       case 'skill': A.play(e.id === 'mend' ? 'heal' : 'skill'); break;
       case 'joined': A.play('deed'); game.ui.toast((e.who === 'wren' ? 'Wren' : 'Brother Orrin') + ' joins the party!'); break;
+      case 'chapter': A.play('deed'); game.ui.toast('Chapter ' + e.n + ' complete'); break;
       case 'skillUnlock': game.ui.toast('New skill unlocked: ' + (SKILL_NAMES[e.id] || e.id)); break;
       case 'down': A.play('hurt', true); break;
       case 'deed': A.play('deed'); game.ui.toast('Deed done: ' + (DEED_NAMES[e.id] || e.id)); break;

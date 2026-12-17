@@ -1,5 +1,5 @@
 // Pure game logic. No DOM, no canvas: runs the same in the browser, offline catch-up and tools/sim.mjs.
-import { VERSION, TUNE as T, HEROES, UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, DEEDS, BANDS, BOSSES, ENDLESS_PLACE, MILESTONE_EVERY } from './data.js';
+import { VERSION, TUNE as T, HEROES, UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, DEEDS, BANDS, BOSSES, CHAPTERS, ENDLESS_PLACE, MILESTONE_EVERY } from './data.js';
 
 export const HERO_IDS = ['sable', 'orrin', 'wren'];
 
@@ -49,6 +49,7 @@ export function migrate(s) {
     fresh.storyQueue = ['rework', 'intro'];
     return fresh;
   }
+  if (s.v < 3) migrate3(s);
   const base = newState(s.created || Date.now());
   for (const k of Object.keys(base)) {
     if (s[k] === undefined) s[k] = base[k];
@@ -60,26 +61,44 @@ export function migrate(s) {
   return s;
 }
 
+// Version 3 (full game): companions join later, skills unlock later and crits are capped.
+// Ranks in skills that are now locked come back as skill points.
+function migrate3(s) {
+  if (s.orrin && !(s.bossesBeaten || {})[T.orrinJoins]) { s.orrin = false; if (s.seen) delete s.seen.orrinJoined; }
+  if (s.wren && !(s.bossesBeaten || {})[T.wrenJoins]) { s.wren = false; if (s.seen) delete s.seen.wrenJoined; }
+  for (const d of SKILLS) {
+    const r = (s.skills || {})[d.id] || 0;
+    if (r && !((d.who === 'sable' || s[d.who]) && (s.maxStageEver || 1) >= d.unlock)) { s.skillPoints = (s.skillPoints || 0) + r; s.skills[d.id] = 0; }
+  }
+  for (const h of Object.keys(s.up || {})) {
+    for (const u of UPGRADES) if (u.max && s.up[h][u.id] > u.max) s.up[h][u.id] = u.max;
+  }
+}
+
 // ---------- stage data ----------
 export const isBoss = stage => stage % T.bossEvery === 0;
-export function placeOf(stage) {
-  if (stage > T.chapterEnd) return ENDLESS_PLACE;
-  if (isBoss(stage)) return bandOf(stage - 1).place;
-  return bandOf(stage).place;
-}
+export const isEndless = stage => stage > T.chapterEnd;
+// A zone is four stages plus the boss that closes it. Past the story, the Endless Night loops the zones.
 function bandOf(stage) {
-  if (stage > T.chapterEnd) return BANDS[Math.floor((stage - 1) / 5) % BANDS.length];
-  return BANDS.find(b => stage >= b.from && stage <= b.to) || BANDS[0];
+  const i = Math.floor((stage - 1) / T.bossEvery);
+  return BANDS[i % BANDS.length];
 }
+export function placeOf(stage) { return isEndless(stage) ? ENDLESS_PLACE : bandOf(stage).place; }
+export function themeOf(stage) { return isEndless(stage) ? 'endless' : bandOf(stage).theme; }
+export function chapterOf(stage) { return CHAPTERS.find(c => stage >= c.from && stage <= c.to) || null; }
 export function bossOf(stage) {
-  if (BOSSES[stage] && stage <= T.chapterEnd) return BOSSES[stage];
+  if (BOSSES[stage] && !isEndless(stage)) return BOSSES[stage];
   const keys = Object.keys(BOSSES);
-  const b = BOSSES[keys[(stage / 5 - 1) % keys.length]];
+  const b = BOSSES[keys[(stage / T.bossEvery - 1) % keys.length]];
   return { ...b, name: 'Echo of ' + b.name.replace(/^The /, 'the ') };
 }
-export const enemyHp = stage => T.enemyHpBase * Math.pow(T.enemyHpGrowth, stage - 1);
-export const enemyHit = stage => T.enemyHitBase * Math.pow(T.enemyHitGrowth, stage - 1);
-export const enemyGold = stage => T.goldBase * Math.pow(T.goldGrowth, stage - 1);
+// Growth per stage is steep in Lowgate (the tuned test chapter) and gentler after it, so 200 stages stay reachable.
+const grow = (stage, early, late, last = late) => Math.pow(early, Math.min(stage, T.lateFrom) - 1)
+  * Math.pow(late, Math.max(0, Math.min(stage, T.lastFrom) - T.lateFrom)) * Math.pow(last, Math.max(0, stage - T.lastFrom));
+export const enemyHp = stage => T.enemyHpBase * grow(stage, T.enemyHpGrowth, T.enemyHpGrowthLate, T.enemyHpGrowthLast);
+export const enemyHit = stage => T.enemyHitBase * grow(stage, T.enemyHitGrowth, T.enemyHitGrowthLate, T.enemyHpGrowthLast);
+export const enemyGold = stage => T.goldBase * grow(stage, T.goldGrowth, T.goldGrowthLate);
+export const enemyXp = stage => T.xpBase * grow(stage, T.xpGrowth, T.xpGrowthLate);
 export const bossHp = stage => enemyHp(stage) * T.bossHpMult;
 export const bossHit = stage => enemyHit(stage) * T.bossHitMult;
 
@@ -106,7 +125,7 @@ export function upgradeValue(h, id, lvl) {
     case 'dmg': return lvl <= 0 ? 0 : H.dmg * lvl * milestone(lvl);
     case 'hp': return H.hp * Math.pow(1.09, lvl);
     case 'cc': return T.baseCrit + 0.01 * lvl;
-    case 'cd': return (T.baseCritMult + 0.1 * lvl) * Math.pow(2, Math.floor(lvl / MILESTONE_EVERY));
+    case 'cd': return Math.min(T.critMultCap, T.baseCritMult + 0.05 * lvl);
     case 'res': return lvl / (lvl + 30);
   }
   return 0;
@@ -118,8 +137,8 @@ export function heroDps(s, h) { // damage per second without crits or buffs
   if (h === 'sable') d *= 1 + 0.12 * sk(s, 'bleed');
   return d;
 }
-export const critChance = (s, h) => upgradeValue(h, 'cc', s.up[h].cc);
-export const critMult = (s, h) => upgradeValue(h, 'cd', s.up[h].cd);
+export const critChance = (s, h) => Math.min(T.critChanceCap, upgradeValue(h, 'cc', s.up[h].cc));
+export const critMult = (s, h) => Math.min(T.critMultCap, upgradeValue(h, 'cd', s.up[h].cd));
 export function maxHp(s, h) { return upgradeValue(h, 'hp', s.up[h].hp) * hpMult(s); }
 export function resist(s, h) { // share of damage removed
   const r = upgradeValue(h, 'res', s.up[h].res);
@@ -330,7 +349,7 @@ function spawnEnemy(s, ev) {
     const b = bossOf(st);
     s.enemy = { name: b.name, kind: b.kind, tint: b.tint, boss: true, hp: bossHp(st), maxHp: bossHp(st), extra: b };
     s.miracleUsed = false;
-    if (st <= T.chapterEnd) queueStory(s, 'boss' + st);
+    if (!isEndless(st)) queueStory(s, 'boss' + st);
   } else {
     const foes = bandOf(st).foes;
     const f = foes[Math.floor(rng(s) * foes.length)];
@@ -351,7 +370,7 @@ function killEnemy(s, ev) {
   const e = s.enemy, st = s.stage;
   const wf = s.windfall > 0 ? 3 : 1; if (s.windfall > 0) s.windfall--;
   const gold = enemyGold(st) * goldMult(s) * (e.boss ? T.bossGoldMult * (1 + 0.3 * sk(s, 'robber')) : 1) * (s.buff.fence > 0 ? 2 : 1) * wf;
-  const xp = T.xpBase * Math.pow(T.xpGrowth, st - 1) * xpMult(s) * (e.boss ? T.bossXpMult * (1 + 0.3 * sk(s, 'lore')) : 1) * wf;
+  const xp = enemyXp(st) * xpMult(s) * (e.boss ? T.bossXpMult * (1 + 0.3 * sk(s, 'lore')) : 1) * wf;
   s.gold += gold; s.stats.goldEarned += gold; s.stats.kills++;
   ev.push({ t: 'kill', gold, xp, boss: e.boss, name: e.name });
   addXp(s, xp, ev);
@@ -359,13 +378,18 @@ function killEnemy(s, ev) {
   s.buff.mark = 0;
   if (e.boss) {
     s.stats.bossKills++;
-    if (!s.bossesBeaten[st] && st <= T.chapterEnd) {
+    if (!s.bossesBeaten[st] && !isEndless(st)) {
       s.bossesBeaten[st] = true;
       ev.push({ t: 'bossFirst', stage: st });
-      if (st === 5 && !s.orrin) { s.orrin = true; s.heroes.orrin.hp = maxHp(s, 'orrin'); s.heroes.orrin.down = 0; queueStory(s, 'orrinJoined'); ev.push({ t: 'joined', who: 'orrin' }); }
-      if (st === 10 && !s.wren) { s.wren = true; s.heroes.wren.hp = maxHp(s, 'wren'); s.heroes.wren.down = 0; queueStory(s, 'wrenJoined'); ev.push({ t: 'joined', who: 'wren' }); }
+      if (st === T.orrinJoins && !s.orrin) { s.orrin = true; s.heroes.orrin.hp = maxHp(s, 'orrin'); s.heroes.orrin.down = 0; queueStory(s, 'orrinJoined'); ev.push({ t: 'joined', who: 'orrin' }); }
+      if (st === T.wrenJoins && !s.wren) { s.wren = true; s.heroes.wren.hp = maxHp(s, 'wren'); s.heroes.wren.down = 0; queueStory(s, 'wrenJoined'); ev.push({ t: 'joined', who: 'wren' }); }
       if (st === T.vowUnlockBoss) queueStory(s, 'vow');
-      if (st === T.chapterEnd) { queueStory(s, 'ending'); s.stats.chapters = Math.max(1, s.stats.chapters); }
+      const ch = CHAPTERS.find(c => c.to === st);
+      if (ch) {
+        queueStory(s, ch.n === 1 ? 'ending' : ch.n === CHAPTERS.length ? 'finale' : 'ch' + ch.n + 'end');
+        s.stats.chapters = Math.max(ch.n, s.stats.chapters);
+        ev.push({ t: 'chapter', n: ch.n });
+      }
     }
     advance(s, ev, true);
   } else {
@@ -387,6 +411,8 @@ function advance(s, ev, fromBoss) {
     for (const d of SKILLS) if (d.unlock === s.stage && heroActive(s, d.who)) ev.push({ t: 'skillUnlock', id: d.id });
   }
   if (s.stage === 6) queueStory(s, 'orrin');
+  const ch = CHAPTERS.find(c => c.from === s.stage);
+  if (ch && ch.n > 1) queueStory(s, 'ch' + ch.n);
   if (fromBoss) s.autoAdvance = true;
   ev.push({ t: 'stage', stage: s.stage });
 }
@@ -548,7 +574,7 @@ export function deedProgress(s, d) { return Math.min(1, (deedVal(s)[d.stat] ?? s
 export const vowUnlocked = s => !!s.bossesBeaten[T.vowUnlockBoss];
 export function embersFor(s) {
   const m = s.maxStage;
-  return m <= 12 ? 0 : Math.floor(Math.pow(m - 12, T.emberPow) * T.emberScale * (1 + 0.1 * sk(s, 'scholar')));
+  return m <= 12 ? 0 : Math.floor(Math.pow(m - 12, T.emberPow) * T.emberScale * Math.pow(T.emberExp, Math.max(0, m - T.lateFrom)) * (1 + 0.1 * sk(s, 'scholar')));
 }
 export function sigilsFor(s) { return embersFor(s) > 0 ? Math.max(1, Math.floor(s.maxStage / T.sigilEvery)) : 0; }
 export function takeVow(s) {

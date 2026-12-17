@@ -1,6 +1,6 @@
 # Ashveil
 
-A grim idle RPG for iPhone, played as a Home Screen web app. Test build 0.1 (Chapter One, stages 1 to 25, then the Endless Night).
+A grim idle RPG for iPhone, played as a Home Screen web app. Version 1.0: six chapters, 200 stages and 40 bosses, then the Endless Night. Run `node tools/validate.mjs` after editing js/world.js and `node tools/sim.mjs 0 10080 q` to check pacing.
 
 The last blade of the Quiet Hand fights her way through Lowgate against the Pale Synod. An original game in the idle-RPG genre.
 

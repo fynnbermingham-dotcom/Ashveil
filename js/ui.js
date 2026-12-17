@@ -1,7 +1,7 @@
 // HTML interface: HUD, stage bar, skill buttons, tab panels, story and away sheets.
 // DOM is built once per tab; update() only changes text and classes, so taps never get lost.
 import * as L from './logic.js';
-import { UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, HEROES, DEEDS, STORY, TUNE as T, TIPS } from './data.js';
+import { UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, HEROES, DEEDS, STORY, TUNE as T, TIPS, BOSSES } from './data.js';
 import { fmt, fmtTime } from './format.js';
 import { paintIcons } from './icons.js';
 import { exportCode, importCode, wipe } from './save.js';
@@ -14,7 +14,7 @@ function setText(el, v) { v = String(v); if (el._t !== v) { el._t = v; el.textCo
 function setCls(el, c, on) { if (el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); }
 function setDis(el, d) { if (el.disabled !== !!d) el.disabled = !!d; }
 const HNAME = { sable: 'Sable', orrin: 'Orrin', wren: 'Wren' };
-const JOIN = { orrin: 'Defeat the Gutter King at stage 5 to free Brother Orrin.', wren: 'Defeat Sister Mire at stage 10 to meet Wren.' };
+const JOIN = { orrin: 'Defeat Sister Mire at stage 10 to free Brother Orrin.', wren: 'Defeat Mother Brine at stage 30 to meet Wren.' };
 
 // Hold-to-confirm for actions that can't be undone.
 function holdButton(btn, ms, action) {
@@ -36,7 +36,15 @@ function portrait(hero, map) {
   const key = hero + JSON.stringify(map);
   if (portraitCache.has(key)) return portraitCache.get(key);
   const sp = sprite(hero, null, null, map);
-  const c = document.createElement('canvas'); c.width = sp.w; c.height = sp.h;
+  const c = document.createElement('canvas'); c.width = sp.img.width; c.height = sp.img.height;
+  c.getContext('2d').drawImage(sp.img, 0, 0);
+  const url = c.toDataURL(); portraitCache.set(key, url); return url;
+}
+function bossPortrait(b) {
+  const key = 'boss|' + b.name;
+  if (portraitCache.has(key)) return portraitCache.get(key);
+  const sp = sprite(b.kind, b.tint, b);
+  const c = document.createElement('canvas'); c.width = sp.img.width; c.height = sp.img.height;
   c.getContext('2d').drawImage(sp.img, 0, 0);
   const url = c.toDataURL(); portraitCache.set(key, url); return url;
 }
@@ -283,11 +291,11 @@ export class UI {
     const update = () => {
       const s = this.s;
       const stat = (hh) => statHtml([['Damage', fmt(L.heroDps(s, hh)) + '/s'], ['Health', fmt(L.maxHp(s, hh))],
-        ['Crit', Math.round(L.critChance(s, hh) * 100) + '% ×' + L.critMult(s, hh).toFixed(1)], ['Resilience', Math.round(L.resist(s, hh) * 100) + '%']]);
+        ['Crit', Math.round(L.critChance(s, hh) * 100) + '% · ' + Math.round(L.critMult(s, hh) * 100) + '%'], ['Resilience', Math.round(L.resist(s, hh) * 100) + '%']]);
       el.querySelector('.stats.sable').innerHTML = stat('sable') + (L.tapAllowed(s) ? statHtml([['Tap', fmt(L.tapDmg(s))]]) : '');
-      setText(el.querySelector('.op'), s.orrin ? 'Defrocked bone-surgeon. Heals, revives and swings a mallet. Sings, sadly.' : 'Locked in the stocks for "unlicensed mercy". Defeat the Gutter King at stage 5 to free him.');
+      setText(el.querySelector('.op'), s.orrin ? 'Defrocked bone-surgeon. Heals, revives and swings a mallet. Sings, sadly.' : 'Locked in the stocks for "unlicensed mercy". ' + JOIN.orrin);
       el.querySelector('.stats.orrin').innerHTML = s.orrin ? stat('orrin') : '';
-      setText(el.querySelector('.wp'), s.wren ? 'Canal scavenger and crossbow thief. Light hits, heavy pockets: her skills bring in gold and experience.' : 'Somewhere under the Drowned Steps. ' + JOIN.wren);
+      setText(el.querySelector('.wp'), s.wren ? 'Canal scavenger and crossbow thief. Light hits, heavy pockets: her skills bring in gold and experience.' : 'Somewhere on the Tallow Wharf. ' + JOIN.wren);
       el.querySelector('.stats.wren').innerHTML = s.wren ? stat('wren') + statHtml([['Gold bonus', '+' + Math.round((L.goldMult(s) - 1) * 100) + '%'], ['Exp bonus', '+' + Math.round((L.xpMult(s) - 1) * 100) + '%']]) : '';
       setText(el.querySelector('.sg'), s.sigils + ' Sigil' + (s.sigils === 1 ? '' : 's'));
       for (const x of rows) {
@@ -318,7 +326,7 @@ export class UI {
       <div class="card open-card"><h3>The Vow of Ash</h3>
         <div class="stats vs"></div>
         <p><b>You lose:</b> stage, gold and all Arms upgrades.</p>
-        <p><b>You keep:</b> level, skills, Sigil gifts, skins, Orrin, deeds and all Embers.</p>
+        <p><b>You keep:</b> level, skills, Sigil gifts, skins, your companions, deeds, the Bestiary and all Embers.</p>
         <p class="when"></p>
         <button class="big" id="vowBtn"><div class="hold"></div><span>Hold to take the Vow</span></button>
       </div></div>`);
@@ -341,7 +349,14 @@ export class UI {
   }
 
   build_deeds() {
-    const el = h(`<div><div class="ph"><h2>Deeds</h2><small class="cnt"></small></div><div class="list"></div><p class="note">Every deed gives a permanent bonus. None of them are hidden.</p></div>`);
+    const el = h(`<div><div class="ph"><h2>Deeds</h2><small class="cnt"></small></div><div class="list"></div><p class="note">Every deed gives a permanent bonus. None of them are hidden.</p>
+      <div class="ph"><h2>Bestiary</h2><small class="bc"></small></div><div class="beasts"></div><p class="note">Every boss you face is written down here, with the story of how they came to serve the Synod.</p></div>`);
+    const beastBox = el.querySelector('.beasts');
+    const beasts = Object.entries(BOSSES).map(([st, b]) => {
+      const r = h(`<div class="beast"><div class="pic"><img alt=""></div><div class="mid"><div class="t"></div><div class="where"></div><p class="lore"></p></div></div>`);
+      beastBox.appendChild(r);
+      return { st: +st, b, r, open: false };
+    });
     const list = el.querySelector('.list');
     const rows = DEEDS.map(d => {
       const r = h(`<div class="row deed"><div class="mid"><div class="t">${d.name}</div><div class="d"></div><div class="bar"><i></i></div></div></div>`);
@@ -357,6 +372,22 @@ export class UI {
         const w = Math.round(p * 100) + '%'; if (x.bar._w !== w) { x.bar._w = w; x.bar.style.width = w; }
       }
       setText(el.querySelector('.cnt'), `${done} / ${DEEDS.length}`);
+      let met = 0, shownLocked = 0;
+      for (const x of beasts) {
+        const seen = !!s.seen['boss' + x.st]; if (seen) met++;
+        const show = seen || shownLocked++ < 1;
+        setCls(x.r, 'hidden', !show);
+        setCls(x.r, 'locked', !seen);
+        if (seen && !x.open) {
+          x.open = true;
+          x.r.querySelector('img').src = bossPortrait(x.b);
+          x.r.querySelector('.t').textContent = x.b.name;
+          x.r.querySelector('.where').textContent = `Stage ${x.st} · ${L.placeOf(x.st)}` + (s.bossesBeaten[x.st] ? ' · defeated' : '');
+          x.r.querySelector('.lore').textContent = x.b.lore;
+        } else if (seen) setText(x.r.querySelector('.where'), `Stage ${x.st} · ${L.placeOf(x.st)}` + (s.bossesBeaten[x.st] ? ' · defeated' : ''));
+        else { setText(x.r.querySelector('.t'), 'Unknown'); setText(x.r.querySelector('.where'), `Waits at stage ${x.st} · ${L.placeOf(x.st)}`); setText(x.r.querySelector('.lore'), 'Reach this boss to learn its story.'); }
+      }
+      setText(el.querySelector('.bc'), `${met} / ${beasts.length}`);
     };
     return { el, update };
   }
@@ -378,7 +409,7 @@ export class UI {
       </div>
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
-      <p class="note">Ashveil · test build 0.2 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.0 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -448,7 +479,7 @@ function describe(s, hh, id, lvl, next) {
       case 'dmg': return fmt(L.upgradeValue(hh, 'dmg', l) * L.partyDmgMult(s)) + '/s';
       case 'hp': return fmt(L.upgradeValue(hh, 'hp', l) * L.hpMult(s)) + ' health';
       case 'cc': return Math.round(L.upgradeValue(hh, 'cc', l) * 100) + '% crit';
-      case 'cd': return '×' + L.upgradeValue(hh, 'cd', l).toFixed(1) + ' crit hits';
+      case 'cd': return Math.round(L.upgradeValue(hh, 'cd', l) * 100) + '% crit hits';
       case 'res': return Math.round(L.upgradeValue(hh, 'res', l) * 100) + '% less damage';
     }
   };

@@ -1,163 +1,23 @@
 // Canvas view of the game state. Reads state and logic events; never changes gameplay.
 import { PAL, sprite, makeCanvas, drawText, textWidth } from './art.js';
 import { TUNE as T, SKINS } from './data.js';
-import { maxHp, isBoss, heroActive } from './logic.js';
+import { maxHp, isBoss, heroActive, themeOf } from './logic.js';
 import { fmt } from './format.js';
 
-export const W = 180, H = 112, GROUND = 99;
 const HERO_X = { wren: 15, orrin: 36, sable: 58 }, ENEMY_X = 134;
 
-const THEMES = [
-  { sky: ['#0b0e16', '#121725', '#1b2132', '#242b3e'], moon: '#c9c4b0', far: '#191e2b', mid: '#0f121a', win: '#d9a24a', ground: ['#2b2933', '#211f28', '#18161d'], fx: 'rain', fog: '#8c96aa', tower: true },
-  { sky: ['#08110f', '#0e1b18', '#152822', '#1d352e'], moon: '#b9d6c6', far: '#13211e', mid: '#0b1412', win: '#8fd0a8', ground: ['#24322e', '#1a2421', '#121a18'], fx: 'rain', fog: '#88b0a0', water: true, bridge: true },
-  { sky: ['#120908', '#22110c', '#351a10', '#4a2414'], moon: '#e08a4a', far: '#20110d', mid: '#130a08', win: '#ff9a3a', ground: ['#302622', '#251d1a', '#1a1412'], fx: 'embers', fog: '#c07a50', stacks: true },
-  { sky: ['#0f080a', '#1a0d11', '#261318', '#331a20'], moon: '#b8322a', far: '#190e11', mid: '#0e080a', win: '#c0503a', ground: ['#2a2426', '#1f1a1c', '#161214'], fx: 'ash', fog: '#a07070', gallows: true },
-  { sky: ['#110f17', '#1c1925', '#2a2635', '#3a3547'], moon: '#efe6cf', far: '#221e2d', mid: '#15121b', win: '#ecc96a', ground: ['#3a3640', '#2c2832', '#1f1c24'], fx: 'ash', fog: '#d8ccb8', cathedral: true },
-  { sky: ['#070406', '#10070a', '#1b0a0f', '#270d14'], moon: '#7c1a1d', far: '#140809', mid: '#0a0405', win: '#b8322a', ground: ['#221a1c', '#191315', '#100c0d'], fx: 'ash', fog: '#7a3a3a' },
-];
-export function themeIndex(stage) {
-  if (stage > T.chapterEnd) return 5;
-  const s = isBoss(stage) ? stage - 1 : stage;
-  return Math.min(4, Math.floor((s - 1) / 5));
-}
+import { THEMES, buildBackground, buildFog, W, H, GROUND } from './scenery.js';
+export { W, H, GROUND };
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-function seeded(seed) { return () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296); }
-
-function buildBackground(th) {
-  const c = makeCanvas(W, H), x = c.getContext('2d');
-  const r = seeded(th.sky.length * 977 + th.moon.charCodeAt(1));
-  // sky bands with ordered dithering between them
-  const bandH = (GROUND - 10) / (th.sky.length - 1);
-  for (let y = 0; y < GROUND; y++) {
-    const f = Math.min(th.sky.length - 1.001, y / bandH), i = Math.floor(f), t = f - i;
-    for (let px = 0; px < W; px++) {
-      x.fillStyle = (t * 16 > BAYER[(y % 4) * 4 + (px % 4)]) ? th.sky[i + 1] : th.sky[i];
-      x.fillRect(px, y, 1, 1);
-    }
-  }
-  // stars, sparse and dim
-  for (let i = 0; i < 26; i++) { x.fillStyle = i % 5 ? '#3a3f52' : '#6c6f80'; x.fillRect(Math.floor(r() * W), Math.floor(r() * 40), 1, 1); }
-  // moon with a dithered halo
-  const mx = 146, my = 20;
-  for (let dy = -16; dy <= 16; dy++) for (let dx = -16; dx <= 16; dx++) {
-    const d = Math.hypot(dx, dy);
-    if (d < 8.5) { x.fillStyle = th.moon; x.fillRect(mx + dx, my + dy, 1, 1); }
-    else if (d < 16 && BAYER[((my + dy) % 4) * 4 + ((mx + dx) % 4)] < (16 - d) * 0.9) { x.globalAlpha = 0.18; x.fillStyle = th.moon; x.fillRect(mx + dx, my + dy, 1, 1); x.globalAlpha = 1; }
-  }
-  x.fillStyle = 'rgba(0,0,0,0.18)';
-  [[-3, -2, 2], [2, 2, 3], [-1, 4, 1], [3, -4, 1]].forEach(([dx, dy, rr]) => { x.beginPath(); x.arc(mx + dx, my + dy, rr, 0, 7); x.fill(); });
-  // far skyline: roofs and spires
-  x.fillStyle = th.far;
-  let px = -4;
-  while (px < W) {
-    const w = 8 + Math.floor(r() * 14), top = 52 + Math.floor(r() * 18);
-    x.fillRect(px, top, w, GROUND - top);
-    if (r() < 0.45) { // pointed roof
-      for (let k = 0; k < w / 2; k++) x.fillRect(px + k, top - k, w - 2 * k, 1);
-    }
-    if (r() < 0.25) { const sx = px + Math.floor(w / 2); x.fillRect(sx, top - 20, 1, 20); x.fillRect(sx - 1, top - 12, 3, 12); }
-    for (let wy = top + 4; wy < GROUND - 8; wy += 5) for (let wx = px + 2; wx < px + w - 2; wx += 4)
-      if (r() < 0.12) { x.fillStyle = th.win; x.globalAlpha = 0.5; x.fillRect(wx, wy, 1, 2); x.globalAlpha = 1; x.fillStyle = th.far; }
-    px += w + Math.floor(r() * 3);
-  }
-  if (th.cathedral) {
-    x.fillStyle = th.far;
-    x.fillRect(64, 30, 52, GROUND - 30);
-    for (let k = 0; k < 26; k++) x.fillRect(64 + k, 30 - k * 0.6, 52 - 2 * k, 1);
-    x.fillRect(60, 14, 8, GROUND - 14); x.fillRect(112, 14, 8, GROUND - 14);
-    for (let k = 0; k < 4; k++) { x.fillRect(60 + k, 14 - k * 3, 8 - 2 * k, 3); x.fillRect(112 + k, 14 - k * 3, 8 - 2 * k, 3); }
-    x.fillStyle = th.win; x.globalAlpha = 0.55;
-    for (let a = 0; a < 12; a++) x.fillRect(90 + Math.round(Math.cos(a / 12 * 6.283) * 5), 46 + Math.round(Math.sin(a / 12 * 6.283) * 5), 1, 1);
-    x.fillRect(89, 45, 3, 3); x.globalAlpha = 1;
-  }
-  if (th.tower) { // the Synod's ash-lantern tower: the landmark of Lowgate
-    x.fillStyle = th.far;
-    x.fillRect(96, 26, 9, GROUND - 26); x.fillRect(94, 34, 13, 3); x.fillRect(95, 22, 11, 4);
-    for (let k = 0; k < 6; k++) x.fillRect(96 + k / 2, 22 - k, 9 - k, 1);
-    for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) {
-      const d = Math.hypot(dx, dy);
-      if (d < 10 && BAYER[(((24 + dy) % 4) + 4) % 4 * 4 + (((100 + dx) % 4) + 4) % 4] < (10 - d) * 1.1) { x.globalAlpha = 0.2; x.fillStyle = '#c9a060'; x.fillRect(100 + dx, 24 + dy, 1, 1); }
-    }
-    x.globalAlpha = 1; x.fillStyle = '#e8b860'; x.fillRect(99, 23, 3, 2); x.fillStyle = '#6a5a40'; x.fillRect(100, 40, 1, 2); x.fillRect(100, 48, 1, 2);
-  }
-  if (th.bridge) { // a broken canal bridge
-    x.fillStyle = th.far;
-    for (let px2 = 20; px2 < 120; px2++) { const yy = 58 + Math.round(Math.pow((px2 - 70) / 50, 2) * 12); x.fillRect(px2, yy, 1, 4); }
-    x.fillRect(22, 70, 6, GROUND - 70); x.fillRect(112, 70, 6, GROUND - 70); x.fillRect(66, 58, 8, GROUND - 58);
-    x.fillStyle = th.sky[2]; x.fillRect(88, 50, 6, 14); // the gap where it broke
-  }
-  if (th.stacks) { // smokestacks of Cinder Row, ember-lit
-    x.fillStyle = th.far;
-    [[40, 24, 5], [52, 34, 4], [118, 18, 6]].forEach(([sx, top, w]) => {
-      x.fillRect(sx, top, w, GROUND - top); x.fillRect(sx - 1, top, w + 2, 2);
-      x.fillStyle = '#ff7a2a'; x.globalAlpha = 0.6; x.fillRect(sx, top - 1, w, 1); x.globalAlpha = 0.12; x.fillStyle = '#8a7a70';
-      for (let k = 1; k < 10; k++) x.fillRect(sx + Math.round(Math.sin(k) * 2), top - 2 - k * 2, w - 1, 2);
-      x.globalAlpha = 1; x.fillStyle = th.far;
-    });
-  }
-  // near buildings, darker, with hanging ash-lanterns
-  x.fillStyle = th.mid;
-  px = -6;
-  const lanterns = [];
-  while (px < W) {
-    const w = 14 + Math.floor(r() * 18), top = 66 + Math.floor(r() * 12);
-    x.fillRect(px, top, w, GROUND - top);
-    for (let k = 0; k < 3; k++) x.fillRect(px - 1 + k, top - 1 - k, w + 2 - 2 * k, 1);
-    if (r() < 0.5) { x.fillRect(px + 3, top - 8, 3, 8); } // chimney
-    if (r() < 0.5) lanterns.push([px + Math.floor(w / 2), top + 6]);
-    px += w + 2 + Math.floor(r() * 6);
-  }
-  if (th.gallows) {
-    x.fillStyle = th.mid;
-    x.fillRect(84, 50, 2, GROUND - 50); x.fillRect(84, 50, 18, 2); x.fillRect(86, 54, 4, 1); x.fillRect(87, 53, 1, 3);
-    x.fillStyle = '#3a2f2a'; x.fillRect(100, 52, 1, 9); x.fillStyle = th.mid; x.fillRect(98, 61, 5, 6); x.fillRect(99, 59, 3, 2);
-  }
-  for (const [lx, ly] of lanterns) {
-    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) {
-      const d = Math.hypot(dx, dy);
-      if (d < 8 && BAYER[(((ly + dy) % 4) + 4) % 4 * 4 + (((lx + dx) % 4) + 4) % 4] < (8 - d) * 1.2) { x.globalAlpha = 0.16; x.fillStyle = th.win; x.fillRect(lx + dx, ly + dy, 1, 1); }
-    }
-    x.globalAlpha = 1;
-    x.fillStyle = PAL.k; x.fillRect(lx, ly - 4, 1, 3);
-    x.fillStyle = th.win; x.fillRect(lx - 1, ly - 1, 3, 3); x.fillStyle = PAL.k; x.fillRect(lx - 1, ly - 2, 3, 1);
-  }
-  // ground: cobbles
-  const [g1, g2, g3] = th.ground;
-  x.fillStyle = g3; x.fillRect(0, GROUND - 3, W, H - GROUND + 3);
-  if (th.water) {
-    x.fillStyle = '#0d1a18'; x.fillRect(0, GROUND - 3, W, 3);
-    x.fillStyle = '#2a4a44'; for (let i = 0; i < 20; i++) x.fillRect(Math.floor(r() * W), GROUND - 2 + Math.floor(r() * 2), 3 + Math.floor(r() * 4), 1);
-  }
-  for (let row = 0, y = GROUND; y < H; row++, y += 4) {
-    let sx = (row % 2) * -4;
-    while (sx < W) {
-      const w = 6 + Math.floor(r() * 4);
-      x.fillStyle = r() < 0.5 ? g1 : g2; x.fillRect(sx + 1, y + 1, w - 1, 3);
-      x.fillStyle = 'rgba(255,255,255,0.06)'; x.fillRect(sx + 1, y + 1, w - 2, 1);
-      sx += w;
-    }
-  }
-  // vignette (dithered dark corners)
-  x.fillStyle = '#000';
-  for (let y = 0; y < H; y++) for (let px2 = 0; px2 < W; px2++) {
-    const dx = (px2 - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2), d = dx * dx * 0.8 + dy * dy * 0.5;
-    if (d > 0.55 && BAYER[(y % 4) * 4 + (px2 % 4)] < (d - 0.55) * 30) { x.globalAlpha = 0.35; x.fillRect(px2, y, 1, 1); }
-  }
-  x.globalAlpha = 1;
-  return c;
-}
-
-function buildFog(color) {
-  const c = makeCanvas(W * 2, 24), x = c.getContext('2d');
-  const r = seeded(7);
+// A soft light sprite for flickering lamps, one per lamp colour.
+const glowCache = new Map();
+function lampGlow(color) {
+  if (glowCache.has(color)) return glowCache.get(color);
+  const n = 28, c = makeCanvas(n, n), x = c.getContext('2d');
+  const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   x.fillStyle = color;
-  for (let y = 0; y < 24; y++) for (let px = 0; px < W * 2; px++) {
-    const n = Math.sin(px * 0.05 + Math.sin(px * 0.013) * 3) * 0.5 + 0.5;
-    const v = n * (1 - Math.abs(y - 12) / 12);
-    if (BAYER[(y % 4) * 4 + (px % 4)] < v * 7 && r() < 0.9) x.fillRect(px, y, 1, 1);
-  }
-  return c;
+  for (let y = 0; y < n; y++) for (let i = 0; i < n; i++) { const d = Math.hypot(i - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2); if (d < 1 && B[(y % 4) * 4 + (i % 4)] < (1 - d) * 14) x.fillRect(i, y, 1, 1); }
+  glowCache.set(color, c); return c;
 }
 
 export function heroSprite(s, h) {
@@ -173,7 +33,7 @@ class Pool {
 export class Renderer {
   constructor(canvas) {
     this.c = canvas; this.x = canvas.getContext('2d');
-    this.c.width = W; this.c.height = H; this.x.imageSmoothingEnabled = false;
+    this.c.width = W * 2; this.c.height = H * 2; this.x.imageSmoothingEnabled = false;
     this.bg = new Map(); this.fog = new Map();
     this.t = 0; this.freeze = 0; this.trauma = 0; this.shakeOn = true;
     this.anim = { sable: { lunge: 0, hurt: 0 }, orrin: { lunge: 0, hurt: 0 }, wren: { lunge: 0, hurt: 0 }, enemy: { lunge: 0, hurt: 0, enter: 0 } };
@@ -266,7 +126,7 @@ export class Renderer {
           this.num('+' + fmt(e.gold), ENEMY_X - 6, GROUND - 40, PAL.O);
           break;
         }
-        case 'spawn': this.anim.enemy.enter = 1; break;
+        case 'spawn': this.anim.enemy.enter = 1; if (e.boss) this.push = 1; break;
         case 'fall': this.addShake(0.7); this.puff(HERO_X.sable, GROUND, 12); break;
         case 'level': this.num('LEVEL ' + e.level, HERO_X.sable - 16, GROUND - 44, PAL.O, true); break;
       }
@@ -280,17 +140,31 @@ export class Renderer {
     const x = this.x;
     if (this.freeze > 0) { this.freeze -= dt; dt *= 0.08; }
     this.t += dt;
-    const th = themeIndex(s.stage);
-    if (!this.bg.has(th)) { this.bg.set(th, buildBackground(THEMES[th])); this.fog.set(th, buildFog(THEMES[th].fog)); }
-    // shake (offset only, integer pixels)
+    const th = themeOf(s.stage);
+    if (!this.bg.has(th)) { this.bg.set(th, buildBackground(THEMES[th], th)); this.fog.set(th, buildFog(THEMES[th].fog)); }
+    // shake (offset only, integer pixels) and a slow push-in when a boss steps out
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
     const sh = this.trauma * this.trauma * 4;
     const ox = Math.round((Math.sin(this.t * 61) + Math.sin(this.t * 37)) * 0.5 * sh), oy = Math.round(Math.sin(this.t * 53) * sh * 0.6);
-    x.setTransform(1, 0, 0, 1, ox, oy);
-    x.drawImage(this.bg.get(th), 0, 0);
+    this.push = Math.max(0, (this.push || 0) - dt * 0.45);
+    const p = this.push > 0 ? Math.sin(Math.min(1, this.push) * Math.PI) : 0;
+    const S = 2 * (1 + 0.07 * p), fx = 110, fy = 70;
+    x.setTransform(S, 0, 0, S, Math.round(2 * fx - S * fx) + ox * 2, Math.round(2 * fy - S * fy) + oy * 2);
+    x.imageSmoothingEnabled = false;
+    const bgp = this.bg.get(th);
+    x.drawImage(bgp.img, 0, 0, W, H);
+    // lamps breathe and flicker
+    const lg = lampGlow(THEMES[th].win);
+    x.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < bgp.lamps.length; i++) {
+      const [lx, ly] = bgp.lamps[i];
+      const f = 0.16 + 0.07 * Math.sin(this.t * 7.3 + i * 1.7) + 0.05 * Math.sin(this.t * 17.1 + i * 3.1);
+      x.globalAlpha = Math.max(0, f); x.drawImage(lg, lx - 7, ly - 7, 14, 14);
+    }
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     // drifting fog behind actors
-    const fog = this.fog.get(th), fx = -((this.t * 4) % W);
-    x.globalAlpha = 0.22; x.drawImage(fog, fx, GROUND - 30); x.drawImage(fog, fx + W * 2, GROUND - 30); x.globalAlpha = 1;
+    const fog = this.fog.get(th), fogx = -((this.t * 4) % W);
+    x.globalAlpha = 0.22; x.drawImage(fog, fogx, GROUND - 30); x.drawImage(fog, fogx + W * 2, GROUND - 30); x.globalAlpha = 1;
 
     // party
     const veil = s.buff.veil > 0 || s.buff.sanctuary > 0;
@@ -300,9 +174,9 @@ export class Renderer {
     if (this.shadowstep > 0) {
       this.shadowstep -= dt;
       const sp = heroSprite(s, 'sable');
-      x.drawImage(flipCache(sp), ENEMY_X + 12 - sp.w / 2, GROUND - sp.h);
+      x.drawImage(flipCache(sp), ENEMY_X + 12 - sp.w / 2, GROUND - sp.h, sp.w, sp.h);
     } else this.drawActor('sable', heroSprite(s, 'sable'), HERO_X.sable, dt, false, veil, allDown || s.heroes.sable.down > 0);
-    if (s.buff.flurry > 0 && Math.floor(this.t * 12) % 2 === 0) { x.globalAlpha = 0.3; x.drawImage(heroSprite(s, 'sable').img, HERO_X.sable - 14, GROUND - 24); x.globalAlpha = 1; }
+    if (s.buff.flurry > 0 && Math.floor(this.t * 12) % 2 === 0) { x.globalAlpha = 0.3; x.drawImage(heroSprite(s, 'sable').img, HERO_X.sable - 14, GROUND - 24, 20, 24); x.globalAlpha = 1; }
 
     // enemy
     const e = s.enemy;
@@ -319,7 +193,8 @@ export class Renderer {
       else {
         x.globalAlpha = 1 - k;
         const img = flipCache(d.spr, true);
-        x.drawImage(img, 0, 0, d.spr.w, Math.ceil(d.spr.h * (1 - k * 0.6)), ENEMY_X - d.spr.w / 2, GROUND - d.spr.h + Math.round(d.spr.h * k * 0.6), d.spr.w, Math.ceil(d.spr.h * (1 - k * 0.6)));
+        const sc = img.width / d.spr.w;
+        x.drawImage(img, 0, 0, img.width, Math.ceil(d.spr.h * (1 - k * 0.6)) * sc, ENEMY_X - d.spr.w / 2, GROUND - d.spr.h + Math.round(d.spr.h * k * 0.6), d.spr.w, Math.ceil(d.spr.h * (1 - k * 0.6)));
         x.globalAlpha = 1;
       }
     }
@@ -331,7 +206,7 @@ export class Renderer {
     x.globalAlpha = 0.1; x.drawImage(fog, -((this.t * 7) % W) - 40, GROUND - 14); x.globalAlpha = 1;
     this.drawNums(dt);
 
-    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.setTransform(2, 0, 0, 2, 0, 0);
     // HUD inside the scene: boss bar and party bar
     if (e && e.boss) this.bar(20, 4, W - 40, e.hp / e.maxHp, PAL.R, true);
     for (const h of ['wren', 'orrin', 'sable']) {
@@ -355,8 +230,8 @@ export class Renderer {
     // contact shadow
     x.globalAlpha = 0.45; x.fillStyle = '#000'; x.fillRect(Math.round(cx - sp.w / 3), GROUND - 1, Math.round(sp.w * 2 / 3), 2); x.globalAlpha = 1;
     if (veil || down) x.globalAlpha = down ? 0.35 : 0.55;
-    x.drawImage(flip ? flipCache(sp) : sp.img, px, py);
-    if (a.hurt > 0.04) { x.globalAlpha = Math.min(0.7, (a.hurt - 0.04) * 12); x.drawImage(flip ? flipCache(sp, false, true) : sp.flash, px, py); }
+    x.drawImage(flip ? flipCache(sp) : sp.img, px, py, sp.w, sp.h);
+    if (a.hurt > 0.04) { x.globalAlpha = Math.min(0.7, (a.hurt - 0.04) * 12); x.drawImage(flip ? flipCache(sp, false, true) : sp.flash, px, py, sp.w, sp.h); }
     x.globalAlpha = 1;
   }
 
@@ -384,7 +259,10 @@ export class Renderer {
       const k = p.life / p.max;
       x.globalAlpha = 0.5 * (1 - k); x.fillStyle = '#9a96a6';
       const r = Math.round(p.r * (1 + k));
-      x.fillRect(Math.round(p.x - r), Math.round(p.y - r), r * 2, r * 2);
+      const cx = Math.round(p.x), cy = Math.round(p.y);
+      x.fillRect(cx - r, cy - r + 1, r * 2, r * 2 - 2);
+      x.fillRect(cx - r + 1, cy - r, r * 2 - 2, 1);
+      x.fillRect(cx - r + 1, cy + r - 1, r * 2 - 2, 1);
     }
     x.globalAlpha = 1;
   }
@@ -422,6 +300,24 @@ export class Renderer {
         p.y -= 14 * p.v * dt; p.x += Math.sin(this.t * 2 + p.v * 10) * 6 * dt;
         if (p.y < -2) { p.y = GROUND + 2; p.x = Math.random() * W; }
         x.fillStyle = p.v > 1.1 ? '#ffb060' : '#c0502a'; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+      } else if (kind === 'snow') {
+        p.y += 9 * p.v * dt; p.x += (Math.sin(this.t * 0.8 + p.v * 9) * 6 - 3) * dt;
+        if (p.y > GROUND + 4) { p.y = -2; p.x = Math.random() * W; }
+        x.fillStyle = p.v > 1.2 ? '#f4f6ff' : '#a8b0c8'; x.fillRect(Math.round(p.x), Math.round(p.y), p.v > 1.3 ? 2 : 1, 1);
+      } else if (kind === 'spores') {
+        p.y -= 5 * p.v * dt; p.x += Math.sin(this.t * 1.3 + p.v * 7) * 4 * dt;
+        if (p.y < -2) { p.y = GROUND + 2; p.x = Math.random() * W; }
+        x.globalAlpha = 0.5 + 0.5 * Math.sin(this.t * 3 + p.v * 20); x.fillStyle = '#c8e070'; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); x.globalAlpha = 1;
+      } else if (kind === 'petals' || kind === 'leaves') {
+        p.y += 12 * p.v * dt; p.x += (Math.sin(this.t * 2 + p.v * 9) * 14 - 6) * dt;
+        if (p.y > GROUND + 4) { p.y = -2; p.x = Math.random() * (W + 20); }
+        if (p.x < -3) p.x += W + 6;
+        x.fillStyle = kind === 'petals' ? (p.v > 1.1 ? '#ffb0c8' : '#c06a8a') : (p.v > 1.1 ? '#a0703a' : '#6a4a2a');
+        x.fillRect(Math.round(p.x), Math.round(p.y), Math.sin(this.t * 6 + p.v * 30) > 0 ? 2 : 1, 1);
+      } else if (kind === 'dust') {
+        p.y += 2 * p.v * dt; p.x += Math.sin(this.t * 0.5 + p.v * 9) * 2 * dt;
+        if (p.y > GROUND + 4) { p.y = -2; p.x = Math.random() * W; }
+        x.globalAlpha = 0.35 + 0.3 * Math.sin(this.t + p.v * 13); x.fillStyle = '#d8ccb0'; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); x.globalAlpha = 1;
       } else {
         p.y += 10 * p.v * dt; p.x += Math.sin(this.t + p.v * 9) * 5 * dt;
         if (p.y > GROUND + 4) { p.y = -2; p.x = Math.random() * W; }
@@ -437,8 +333,8 @@ function flipCache(sp, plain, flash) {
   if (!f) {
     f = {};
     for (const k of ['img', 'flash']) {
-      const c = makeCanvas(sp.w, sp.h), x = c.getContext('2d');
-      x.translate(sp.w, 0); x.scale(-1, 1); x.drawImage(sp[k], 0, 0); f[k] = c;
+      const c = makeCanvas(sp.img.width, sp.img.height), x = c.getContext('2d');
+      x.translate(sp.img.width, 0); x.scale(-1, 1); x.drawImage(sp[k], 0, 0); f[k] = c;
     }
     flips.set(sp, f);
   }
