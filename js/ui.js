@@ -205,7 +205,13 @@ export class UI {
         setText(x.lv, 'Lv ' + lvl + (u.max ? ' / ' + u.max : ''));
         let n = this.buyN === 0 ? Math.max(1, L.maxAffordable(s, hh, u.id)) : this.buyN;
         if (u.max) n = Math.min(n, u.max - lvl);
-        const maxed = u.max && lvl >= u.max;
+        const maxed = u.max && lvl >= u.max, locked = L.upgradeLocked(s, hh, u.id);
+        setCls(x.r, 'locked', locked);
+        if (locked) {
+          setText(x.d, 'Unlocks when Resilience reaches 50% (level 30). Then: a chance to block a blow completely, up to 30%.');
+          setText(x.small, 'LOCKED'); setText(x.span, '-'); setDis(x.btn, true);
+          continue;
+        }
         const cost = maxed ? 0 : L.bulkCost(hh, u.id, lvl, n);
         setText(x.d, maxed ? describe(s, hh, u.id, lvl) : describe(s, hh, u.id, lvl, lvl + n));
         setText(x.small, maxed ? 'MAX' : '+' + n);
@@ -292,7 +298,7 @@ export class UI {
     const update = () => {
       const s = this.s;
       const stat = (hh) => statHtml([['Damage', fmt(L.heroDps(s, hh)) + '/s'], ['Health', fmt(L.maxHp(s, hh))], ['Regen', fmt(L.regenPerSec(s, hh)) + '/s'],
-        ['Crit', Math.round(L.critChance(s, hh) * 100) + '% · ' + Math.round(L.critMult(s, hh) * 100) + '%'], ['Resilience', Math.round(L.resist(s, hh) * 100) + '%']]);
+        ['Crit', Math.round(L.critChance(s, hh) * 100) + '% · ' + Math.round(L.critMult(s, hh) * 100) + '%'], ['Resilience', Math.round(L.resist(s, hh) * 100) + '%'], ['Block', Math.round(L.blockChance(s, hh) * 100) + '%']]);
       el.querySelector('.stats.sable').innerHTML = stat('sable') + (L.tapAllowed(s) ? statHtml([['Tap', fmt(L.tapDmg(s))]]) : '');
       setText(el.querySelector('.op'), s.orrin ? 'Defrocked bone-surgeon. Heals, revives and swings a mallet. Sings, sadly.' : 'Locked in the stocks for "unlicensed mercy". ' + JOIN.orrin);
       el.querySelector('.stats.orrin').innerHTML = s.orrin ? stat('orrin') : '';
@@ -410,7 +416,7 @@ export class UI {
       </div>
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
-      <p class="note">Ashveil 1.2 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.3 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -478,10 +484,12 @@ function describe(s, hh, id, lvl, next) {
   const v = (l) => {
     switch (id) {
       case 'dmg': return fmt(L.upgradeValue(hh, 'dmg', l) * L.partyDmgMult(s)) + '/s';
-      case 'hp': return fmt(L.upgradeValue(hh, 'hp', l) * L.hpMult(s)) + ' health, ' + (L.regenPct(s, hh, l) * 100).toFixed(2) + '%/s regen';
+      case 'hp': return fmt(L.upgradeValue(hh, 'hp', l) * L.hpMult(s)) + ' health';
+      case 'rgn': return (L.regenPct(s, hh, l) * 100).toFixed(2) + '%/s (' + fmt(L.maxHp(s, hh) * L.regenPct(s, hh, l)) + '/s)';
       case 'cc': return Math.round(L.upgradeValue(hh, 'cc', l) * 100) + '% crit';
       case 'cd': return Math.round(L.upgradeValue(hh, 'cd', l) * 100) + '% crit hits';
       case 'res': return Math.round(L.upgradeValue(hh, 'res', l) * 100) + '% less damage';
+      case 'blk': return Math.round(L.upgradeValue(hh, 'blk', l) * 100) + '% block';
     }
   };
   return next === undefined ? v(lvl) : `${v(lvl)} → ${v(next)}`;

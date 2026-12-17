@@ -107,7 +107,7 @@ export class Renderer {
           break;
         case 'enemyHit':
           this.anim.enemy.lunge = 1;
-          if (e.blocked) { const hx = HERO_X[e.who] || HERO_X.sable; this.num('miss', hx - 6, GROUND - 30, PAL.l); this.puff(hx, GROUND, 3); }
+          if (e.blocked) { const hx = HERO_X[e.who] || HERO_X.sable; if (e.shield) { this.num('block', hx - 9, GROUND - 30, PAL.O); this.spark(hx + 6, GROUND - 12, PAL.M, 5, 30); } else { this.num('miss', hx - 6, GROUND - 30, PAL.l); this.puff(hx, GROUND, 3); } }
           else {
             const hx = HERO_X[e.who] || HERO_X.sable;
             this.anim[e.who || 'sable'].hurt = 0.15;

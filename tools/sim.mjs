@@ -18,7 +18,7 @@ function shop() {
     const wantHp = r.ttd < r.ttk * 1.6;
     const opts = [];
     for (const h of L.HERO_IDS) if (L.heroActive(s, h)) for (const u of UPGRADES) {
-      if (u.max && s.up[h][u.id] >= u.max) continue;
+      if ((u.max && s.up[h][u.id] >= u.max) || L.upgradeLocked(s, h, u.id)) continue;
       const c = L.costOf(h, u.id, s.up[h][u.id]);
       const b = { dps: L.partyAvgDps(s), ehp: ehp() };
       s.up[h][u.id]++; const a = { dps: L.partyAvgDps(s), ehp: ehp() }; s.up[h][u.id]--;

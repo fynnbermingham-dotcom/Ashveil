@@ -14,7 +14,7 @@ const upg = id => UPGRADES.find(u => u.id === id);
 export const skillDef = id => SKILLS.find(s => s.id === id);
 const sk = (s, id) => s.skills[id] || 0;
 
-function freshUps() { const u = () => ({ dmg: 1, hp: 0, cc: 0, cd: 0, res: 0 }); return { sable: u(), orrin: u(), wren: u() }; }
+function freshUps() { const u = () => ({ dmg: 1, hp: 0, rgn: 0, cc: 0, cd: 0, res: 0, blk: 0 }); return { sable: u(), orrin: u(), wren: u() }; }
 
 export function newState(now = Date.now()) {
   return {
@@ -50,6 +50,10 @@ export function migrate(s) {
     return fresh;
   }
   if (s.v < 3) migrate3(s);
+  for (const h of Object.keys(s.up || {})) for (const u of UPGRADES) {
+    if (s.up[h][u.id] === undefined) s.up[h][u.id] = u.start || 0;
+    if (u.max && s.up[h][u.id] > u.max) s.up[h][u.id] = u.max;
+  }
   const base = newState(s.created || Date.now());
   for (const k of Object.keys(base)) {
     if (s[k] === undefined) s[k] = base[k];
@@ -126,7 +130,8 @@ export function upgradeValue(h, id, lvl) {
     case 'hp': return H.hp * Math.pow(1.09, lvl);
     case 'cc': return T.baseCrit + 0.01 * lvl;
     case 'cd': return Math.min(T.critMultCap, T.baseCritMult + 0.05 * lvl);
-    case 'res': return lvl / (lvl + 30);
+    case 'res': return Math.min(0.5, lvl / (lvl + 30));
+    case 'blk': return 0.01 * Math.min(lvl, 30);
   }
   return 0;
 }
@@ -144,8 +149,8 @@ export function resist(s, h) { // share of damage removed
   const r = upgradeValue(h, 'res', s.up[h].res);
   return 1 - (1 - r) * (1 - 0.05 * sk(s, 'faith'));
 }
-// Each hero heals on their own: a base rate per hero, a little more per Health level, plus Orrin's Bonesetter.
-export function regenPct(s, h, lvl = s.up[h].hp) { return HEROES[h].regen + T.regenPerLevel * lvl + 0.003 * sk(s, 'bonesetter'); }
+// Each hero heals on their own: a base rate per hero, more per Regen level, plus Orrin's Bonesetter.
+export function regenPct(s, h, lvl = s.up[h].rgn) { return HEROES[h].regen + T.regenPerLevel * lvl + 0.003 * sk(s, 'bonesetter'); }
 export function regenPerSec(s, h) { return maxHp(s, h) * regenPct(s, h); }
 export function avgDps(s, h) {
   const base = heroDps(s, h), cc = critChance(s, h), cm = critMult(s, h);
@@ -160,6 +165,9 @@ export function partyMaxHp(s) { return HERO_IDS.filter(h => heroActive(s, h)).re
 export function partyHp(s) { return HERO_IDS.filter(h => heroActive(s, h)).reduce((a, h) => a + Math.max(0, s.heroes[h].hp), 0); }
 
 // ---------- costs ----------
+// An upgrade with `needs` stays shut until that upgrade is maxed for the same hero.
+export function upgradeLocked(s, h, id) { const u = upg(id); return !!u.needs && s.up[h][u.needs] < upg(u.needs).max; }
+export const blockChance = (s, h) => upgradeValue(h, 'blk', s.up[h].blk);
 export function costOf(h, id, lvl) { const u = upg(id); return u.baseCost * HEROES[h].costMult * Math.pow(u.growth, lvl - (u.start || 0)); }
 export function bulkCost(h, id, lvl, n) {
   const g = upg(id).growth;
@@ -167,6 +175,7 @@ export function bulkCost(h, id, lvl, n) {
 }
 export function maxAffordable(s, h, id) {
   const u = upg(id), lvl = s.up[h][id], g = u.growth;
+  if (upgradeLocked(s, h, id)) return 0;
   const cap = u.max ? u.max - lvl : Infinity;
   const c0 = costOf(h, id, lvl);
   let n = Math.floor(Math.log(s.gold * (g - 1) / c0 + 1) / Math.log(g));
@@ -176,7 +185,7 @@ export function maxAffordable(s, h, id) {
 }
 export function buy(s, h, id, n = 1) {
   const u = upg(id);
-  if (!heroActive(s, h)) return 0;
+  if (!heroActive(s, h) || upgradeLocked(s, h, id)) return 0;
   if (u.max) n = Math.min(n, u.max - s.up[h][id]);
   if (n <= 0) return 0;
   const c = bulkCost(h, id, s.up[h][id], n);
@@ -338,7 +347,7 @@ export function readiness(s, stage) {
   let ehp = 0, regen = 0;
   for (const h of act) {
     const dodge = h === 'sable' ? 0.04 * sk(s, 'ghost') : 0;
-    const k = Math.max(0.05, (1 - resist(s, h)) * (1 - dodge));
+    const k = Math.max(0.05, (1 - resist(s, h)) * (1 - dodge) * (1 - blockChance(s, h)));
     ehp += maxHp(s, h) / k;
     regen += regenPerSec(s, h) / k;
   }
@@ -552,6 +561,7 @@ export function tick(s, dt, ev) {
     if (!up.length) break;
     const h = up[Math.floor(rng(s) * up.length)];
     if (s.buff.veil > 0 || (h === 'sable' && rng(s) < 0.04 * sk(s, 'ghost'))) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true }); continue; }
+    if (rng(s) < blockChance(s, h)) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true, shield: true }); continue; }
     const dmg = (boss ? bossHit(s.stage) : enemyHit(s.stage)) * (1 - resist(s, h)) * incomingMult(s);
     s.heroes[h].hp -= dmg;
     ev.push({ t: 'enemyHit', who: h, dmg, blocked: false });

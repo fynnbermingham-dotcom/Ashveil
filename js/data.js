@@ -24,7 +24,7 @@ export const TUNE = {
   lastFrom: 100,               // and from Highspire on, gentler again
   enemyHpGrowthLate: 1.30,
   enemyHitGrowthLate: 1.30,
-  enemyHpGrowthLast: 1.275,
+  enemyHpGrowthLast: 1.278,
   goldGrowthLate: 1.30,
   xpGrowthLate: 1.2,
   bossHpMult: 90,
@@ -41,7 +41,7 @@ export const TUNE = {
   bossXpMult: 10,
   // party
   swing: { sable: 0.8, orrin: 1.25, wren: 1.0 },
-  regenPerLevel: 0.0001,       // +0.01%/s regen per Health level (each hero's base regen is in HEROES)
+  regenPerLevel: 0.0005,       // +0.05%/s per Regen level (each hero's base regen is in HEROES)
   baseCrit: 0.05,
   baseCritMult: 1.3,           // crits start at 130%
   tapShare: 0.5,               // a tap hits for this share of one Sable strike
@@ -74,7 +74,7 @@ export const TUNE = {
 };
 
 export const HEROES = {
-  // regen = share of the hero's own max health healed per second; each Health level adds regenPerLevel on top.
+  // regen = share of the hero's own max health healed per second; each Regen level adds regenPerLevel on top.
   sable: { name: 'Sable', dmg: 5, hp: 100, costMult: 1, regen: 0.012 },
   orrin: { name: 'Brother Orrin', dmg: 4, hp: 130, costMult: 2, regen: 0.016 },
   wren: { name: 'Wren', dmg: 3, hp: 90, costMult: 4, regen: 0.010 },
@@ -83,10 +83,13 @@ export const HEROES = {
 // The same five Arms upgrades for each hero. Cost = baseCost * costMult * growth^level.
 export const UPGRADES = [
   { id: 'dmg', name: 'Damage', desc: 'Harder hits. Every 25 levels the bonus jumps.', baseCost: 6, growth: 1.075, start: 1 },
-  { id: 'hp', name: 'Health', desc: 'More health and faster healing for this hero.', baseCost: 12, growth: 1.11 },
+  { id: 'hp', name: 'Health', desc: 'More health for this hero.', baseCost: 12, growth: 1.11 },
+  { id: 'rgn', name: 'Regen', desc: 'Heals faster: +0.05% of health per second each level, up to +3%.', baseCost: 15, growth: 1.16, max: 60 },
   { id: 'cc', name: 'Crit Chance', desc: '+1% chance to crit, up to 60%.', baseCost: 40, growth: 1.22, max: 55 },
   { id: 'cd', name: 'Crit Damage', desc: '+5% crit damage, from 130% up to 300%.', baseCost: 30, growth: 1.18, max: 34 },
-  { id: 'res', name: 'Resilience', desc: 'Shrugs off part of every blow.', baseCost: 25, growth: 1.14 },
+  { id: 'res', name: 'Resilience', desc: 'Shrugs off part of every blow, up to 50%.', baseCost: 25, growth: 1.14, max: 30 },
+  // Block opens once Resilience is maxed: a chance to stop a blow completely.
+  { id: 'blk', name: 'Block', desc: 'Chance to block a blow completely, up to 30%.', baseCost: 400, growth: 1.22, max: 30, needs: 'res' },
 ];
 export const MILESTONE_EVERY = 25;
 
