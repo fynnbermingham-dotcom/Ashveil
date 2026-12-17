@@ -22,6 +22,8 @@ export const PAL = {
   U: '#6e5640', // brown light
   m: '#8d93a0', // steel
   M: '#c9ced8', // steel light
+  v: '#343f2b', // scavenger cloth
+  V: '#56643f', // scavenger cloth light
 };
 
 // Tint sets for templates. A main cloth, B dark cloth, S skin, E eyes, M weapon/metal, H highlight.
@@ -44,6 +46,32 @@ export const TINTS = {
 };
 
 const SPR = {
+  wren: [
+    '....................',
+    '.......kkkkk........',
+    '......kVVVVVk.......',
+    '.....kVVVVVVVk......',
+    '.....kVvkkkkVk......',
+    '.....kVknnnnkk......',
+    '.....kVknekek.......',
+    '.....kvkNnnNk.......',
+    '....kkokkkkkk.......',
+    '....koooooook.......',
+    '...kVVooVVVVk.......',
+    '...kVVVVVVVVkkkkkkk.',
+    '...kVvVVVkuUUUUUUMk.',
+    '...kVvVVknnkkkuk.kk.',
+    '...kVvVVVkkk.kuk....',
+    '...kVvVVVVVk..kk....',
+    '...kvvVVVVVVk.......',
+    '...kvVVVvVVVk.......',
+    '..kvvVVVvVVVVk......',
+    '..kvVVVkkVVVVk......',
+    '...kuuk...kuuk......',
+    '...kNNk...kNNk......',
+    '...kNNkk..kNNkk.....',
+    '..kkkkkk.kkkkkk.....',
+  ],
   sable: [
     '.........kkk........',
     '........kCCCk.......',
@@ -236,10 +264,10 @@ function scaled(src, f) {
 
 const cache = new Map();
 // Returns { img, flash, w, h } for a hero, enemy kind+tint, or boss (scaled 2x with accessory).
-export function sprite(kind, tint, extra) {
-  const key = kind + '|' + (tint || '') + '|' + (extra ? JSON.stringify(extra) : '');
+export function sprite(kind, tint, extra, skinMap) {
+  const key = kind + '|' + (tint || '') + '|' + (extra ? JSON.stringify(extra) : '') + '|' + (skinMap ? JSON.stringify(skinMap) : '');
   if (cache.has(key)) return cache.get(key);
-  const pal = tint ? TINTS[tint] : {};
+  const pal = skinMap || (tint ? TINTS[tint] : {});
   let rows = SPR[kind].slice();
   let img;
   if (extra && (extra.crown || extra.veil || extra.noose || extra.mitre)) {

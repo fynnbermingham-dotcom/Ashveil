@@ -1,11 +1,11 @@
 // Canvas view of the game state. Reads state and logic events; never changes gameplay.
 import { PAL, sprite, makeCanvas, drawText, textWidth } from './art.js';
-import { TUNE as T } from './data.js';
-import { maxHp, isBoss } from './logic.js';
+import { TUNE as T, SKINS } from './data.js';
+import { maxHp, isBoss, heroActive } from './logic.js';
 import { fmt } from './format.js';
 
 export const W = 180, H = 112, GROUND = 99;
-const HERO_X = { orrin: 30, sable: 56 }, ENEMY_X = 132;
+const HERO_X = { wren: 15, orrin: 36, sable: 58 }, ENEMY_X = 134;
 
 const THEMES = [
   { sky: ['#0b0e16', '#121725', '#1b2132', '#242b3e'], moon: '#c9c4b0', far: '#191e2b', mid: '#0f121a', win: '#d9a24a', ground: ['#2b2933', '#211f28', '#18161d'], fx: 'rain', fog: '#8c96aa', tower: true },
@@ -160,6 +160,11 @@ function buildFog(color) {
   return c;
 }
 
+export function heroSprite(s, h) {
+  const k = SKINS.find(x => x.id === (s.skin && s.skin[h])) || SKINS.find(x => x.id === h);
+  return sprite(h, null, null, k.map);
+}
+
 class Pool {
   constructor(n, make) { this.items = Array.from({ length: n }, make); this.i = 0; }
   get() { const it = this.items[this.i]; this.i = (this.i + 1) % this.items.length; it.on = true; return it; }
@@ -171,7 +176,7 @@ export class Renderer {
     this.c.width = W; this.c.height = H; this.x.imageSmoothingEnabled = false;
     this.bg = new Map(); this.fog = new Map();
     this.t = 0; this.freeze = 0; this.trauma = 0; this.shakeOn = true;
-    this.anim = { sable: { lunge: 0, hurt: 0 }, orrin: { lunge: 0, hurt: 0 }, enemy: { lunge: 0, hurt: 0, enter: 0 } };
+    this.anim = { sable: { lunge: 0, hurt: 0 }, orrin: { lunge: 0, hurt: 0 }, wren: { lunge: 0, hurt: 0 }, enemy: { lunge: 0, hurt: 0, enter: 0 } };
     this.dying = null; this.step = 0; this.shadowstep = 0;
     this.nums = new Pool(28, () => ({ on: false }));
     this.sparks = new Pool(80, () => ({ on: false }));
@@ -207,7 +212,7 @@ export class Renderer {
         case 'swing': {
           const a = this.anim[e.who]; a.lunge = 1;
           this.anim.enemy.hurt = 0.1;
-          this.num(fmt(e.dmg) + (e.crit ? '!' : ''), ENEMY_X - 6 + Math.random() * 12, ey - 6, e.crit ? PAL.O : e.who === 'orrin' ? '#c9a88a' : PAL.b, e.crit);
+          this.num(fmt(e.dmg) + (e.crit ? '!' : ''), ENEMY_X - 6 + Math.random() * 12, ey - 6, e.crit ? PAL.O : e.who === 'orrin' ? '#c9a88a' : e.who === 'wren' ? '#a8b888' : PAL.b, e.crit);
           this.spark(ENEMY_X - 6, ey + 6, e.crit ? PAL.O : PAL.w, e.crit ? 10 : 4);
           if (e.crit) { this.freeze = 0.05; this.addShake(0.18); }
           break;
@@ -222,18 +227,31 @@ export class Renderer {
           if (e.id === 'shadowstep') {
             this.shadowstep = 0.45; this.puff(HERO_X.sable, GROUND, 10); this.puff(ENEMY_X + 18, GROUND, 8);
             this.num(fmt(e.dmg) + '!', ENEMY_X - 8, ey - 14, PAL.R, true); this.freeze = 0.08; this.addShake(0.35);
-          } else if (e.id === 'veil') { this.puff(HERO_X.sable, GROUND, 14); this.puff(HERO_X.orrin, GROUND, 10); }
+          } else if (e.id === 'blossom') {
+            this.shadowstep = 0.6; this.spark(ENEMY_X, ey + 6, PAL.M, 40, 90);
+            this.num(fmt(e.dmg) + '!', ENEMY_X - 8, ey - 16, PAL.O, true); this.freeze = 0.12; this.addShake(0.5);
+          } else if (e.id === 'veil' || e.id === 'sanctuary') { this.puff(HERO_X.sable, GROUND, 14); this.puff(HERO_X.orrin, GROUND, 10); }
+          else if (e.id === 'mark') this.spark(ENEMY_X, ey, PAL.R, 14, 30);
+          else if (e.id === 'flurry') this.puff(HERO_X.sable, GROUND, 6);
+          else if (e.id === 'volley') { this.spark(ENEMY_X - 8, ey + 6, PAL.M, 16, 60); this.num(fmt(e.dmg) + '!', ENEMY_X - 8, ey - 14, '#a8b888', true); }
+          else if (e.id === 'fence' || e.id === 'windfall') this.spark(HERO_X.wren, GROUND - 14, PAL.O, 14, 30);
+          else if (e.id === 'bloodlet') this.spark(HERO_X.orrin, GROUND - 14, PAL.R, 12, 30);
           break;
+        case 'loot': this.num('+' + fmt(e.gold), HERO_X.wren - 6, GROUND - 36, PAL.O, true); for (let i = 0; i < 6; i++) { const c = this.coins.get(); Object.assign(c, { x: HERO_X.wren, y: GROUND - 16, vx: (Math.random() - 0.5) * 40, vy: -50, life: 0 }); } break;
+        case 'down': this.puff(HERO_X[e.who], GROUND, 8); this.num('down', HERO_X[e.who] - 8, GROUND - 34, PAL.R); break;
+        case 'revive': this.num('up!', HERO_X[e.who] - 6, GROUND - 34, '#9fd08a'); break;
+        case 'miracle': this.num('miracle', HERO_X[e.who] - 14, GROUND - 40, PAL.O, true); this.spark(HERO_X[e.who], GROUND - 12, PAL.O, 16, 40); break;
         case 'heal':
           this.num('+' + fmt(e.amt), HERO_X.orrin - 6, GROUND - 32, '#9fd08a');
           for (let i = 0; i < 8; i++) { const sp = this.sparks.get(); Object.assign(sp, { x: 20 + Math.random() * 46, y: GROUND - Math.random() * 20, vx: 0, vy: -18, life: 0, max: 0.8, color: '#9fd08a' }); }
           break;
         case 'enemyHit':
           this.anim.enemy.lunge = 1;
-          if (e.blocked) { this.num('miss', HERO_X.sable - 6, GROUND - 30, PAL.l); this.puff(HERO_X.sable, GROUND, 3); }
+          if (e.blocked) { const hx = HERO_X[e.who] || HERO_X.sable; this.num('miss', hx - 6, GROUND - 30, PAL.l); this.puff(hx, GROUND, 3); }
           else {
-            this.anim.sable.hurt = 0.15; this.anim.orrin.hurt = 0.15;
-            this.num('-' + fmt(e.dmg), HERO_X.sable - 4, GROUND - 30, PAL.R);
+            const hx = HERO_X[e.who] || HERO_X.sable;
+            this.anim[e.who || 'sable'].hurt = 0.15;
+            this.num('-' + fmt(e.dmg), hx - 4, GROUND - 30, PAL.R);
             this.addShake(s.enemy && s.enemy.boss ? 0.3 : 0.1);
           }
           break;
@@ -275,20 +293,23 @@ export class Renderer {
     x.globalAlpha = 0.22; x.drawImage(fog, fx, GROUND - 30); x.drawImage(fog, fx + W * 2, GROUND - 30); x.globalAlpha = 1;
 
     // party
-    const veil = s.veilLeft > 0;
-    const down = s.recover > 0;
-    if (s.perks.orrin) this.drawActor('orrin', sprite('orrin'), HERO_X.orrin, dt, false, veil, down);
+    const veil = s.buff.veil > 0 || s.buff.sanctuary > 0;
+    const allDown = s.recover > 0;
+    if (heroActive(s, 'wren')) this.drawActor('wren', heroSprite(s, 'wren'), HERO_X.wren, dt, false, veil, allDown || s.heroes.wren.down > 0);
+    if (heroActive(s, 'orrin')) this.drawActor('orrin', heroSprite(s, 'orrin'), HERO_X.orrin, dt, false, veil, allDown || s.heroes.orrin.down > 0);
     if (this.shadowstep > 0) {
       this.shadowstep -= dt;
-      const sp = sprite('sable');
+      const sp = heroSprite(s, 'sable');
       x.drawImage(flipCache(sp), ENEMY_X + 12 - sp.w / 2, GROUND - sp.h);
-    } else this.drawActor('sable', sprite('sable'), HERO_X.sable, dt, false, veil, down);
+    } else this.drawActor('sable', heroSprite(s, 'sable'), HERO_X.sable, dt, false, veil, allDown || s.heroes.sable.down > 0);
+    if (s.buff.flurry > 0 && Math.floor(this.t * 12) % 2 === 0) { x.globalAlpha = 0.3; x.drawImage(heroSprite(s, 'sable').img, HERO_X.sable - 14, GROUND - 24); x.globalAlpha = 1; }
 
     // enemy
     const e = s.enemy;
     if (e) {
       const sp = sprite(...this.enemyKey(e));
       this.drawActor('enemy', sp, ENEMY_X, dt, true, false, false);
+      if (s.buff.mark > 0) { x.fillStyle = PAL.R; const my = GROUND - sp.h - 12 + Math.round(Math.sin(this.t * 5)); x.fillRect(ENEMY_X - 1, my, 3, 1); x.fillRect(ENEMY_X, my - 1, 1, 3); }
       if (!e.boss) this.bar(ENEMY_X - 14, GROUND - sp.h - 6, 28, e.hp / e.maxHp, PAL.R);
     }
     if (this.dying) {
@@ -313,9 +334,12 @@ export class Renderer {
     x.setTransform(1, 0, 0, 1, 0, 0);
     // HUD inside the scene: boss bar and party bar
     if (e && e.boss) this.bar(20, 4, W - 40, e.hp / e.maxHp, PAL.R, true);
-    const mhp = maxHp(s);
-    this.bar(8, H - 6, 70, Math.max(0, s.hp) / mhp, veil ? '#8c96aa' : '#7fae5a', false);
-    if (down) drawText(x, 'down', 30, H - 16, PAL.R);
+    for (const h of ['wren', 'orrin', 'sable']) {
+      if (!heroActive(s, h)) continue;
+      const st = s.heroes[h];
+      this.bar(HERO_X[h] - 9, H - 6, 18, Math.max(0, st.hp) / maxHp(s, h), st.down > 0 ? '#5a3a3a' : veil ? '#8c96aa' : '#7fae5a', false);
+    }
+    if (allDown) drawText(x, 'down', 30, H - 16, PAL.R);
     else if (s.resting && !s.enemy) drawText(x, 'resting', 26, H - 16, PAL.l);
   }
 

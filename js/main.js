@@ -1,6 +1,6 @@
 // Boot, fixed-step loop, input, saving and offline catch-up.
 import * as L from './logic.js';
-import { TUNE as T, DEEDS } from './data.js';
+import { TUNE as T, DEEDS, SKILLS } from './data.js';
 import { Renderer, W, H } from './render.js';
 import { UI } from './ui.js';
 import { save, load, askPersist } from './save.js';
@@ -74,16 +74,19 @@ function handle(ev) {
       case 'swing': A.play(e.crit ? 'crit' : 'hit'); break;
       case 'tap': A.play(e.crit ? 'crit' : 'hit'); break;
       case 'kill': A.play(e.boss ? 'boss' : 'kill'); A.play('coin'); break;
-      case 'enemyHit': if (!e.blocked) A.play('hurt', s.enemy && s.enemy.boss); break;
+      case 'enemyHit': if (!e.blocked) A.play('hurt', !!(s.enemy && s.enemy.boss)); break;
       case 'level': A.play('level'); game.ui.toast(`Level ${e.level}. A skill point to spend.`); break;
       case 'skill': A.play(e.id === 'mend' ? 'heal' : 'skill'); break;
-      case 'sigil': A.play('deed'); game.ui.toast('A Sigil! Spend it in the Party tab.'); break;
+      case 'joined': A.play('deed'); game.ui.toast((e.who === 'wren' ? 'Wren' : 'Brother Orrin') + ' joins the party!'); break;
+      case 'skillUnlock': game.ui.toast('New skill unlocked: ' + (SKILL_NAMES[e.id] || e.id)); break;
+      case 'down': A.play('hurt', true); break;
       case 'deed': A.play('deed'); game.ui.toast('Deed done: ' + (DEED_NAMES[e.id] || e.id)); break;
       case 'fall': A.play('fall'); game.ui.toast(`The party fell back to stage ${s.stage}. Nothing is lost.`, true); break;
     }
   }
 }
 const DEED_NAMES = Object.fromEntries(DEEDS.map(d => [d.id, d.name]));
+const SKILL_NAMES = Object.fromEntries(SKILLS.map(d => [d.id, d.name]));
 
 // ---------- main loop ----------
 let last = performance.now(), acc = 0, uiAcc = 0, saveAcc = 0, deedAcc = 0, tipAcc = 0;

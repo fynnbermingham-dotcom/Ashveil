@@ -1,10 +1,11 @@
 // HTML interface: HUD, stage bar, skill buttons, tab panels, story and away sheets.
 // DOM is built once per tab; update() only changes text and classes, so taps never get lost.
 import * as L from './logic.js';
-import { UPGRADES, SKILLS, SIGIL_USES, DEEDS, STORY, TUNE as T, TIPS } from './data.js';
+import { UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, HEROES, DEEDS, STORY, TUNE as T, TIPS } from './data.js';
 import { fmt, fmtTime } from './format.js';
 import { paintIcons } from './icons.js';
-import { exportCode, importCode, save, wipe } from './save.js';
+import { exportCode, importCode, wipe } from './save.js';
+import { sprite } from './art.js';
 import * as A from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -12,6 +13,8 @@ const h = (html) => { const t = document.createElement('template'); t.innerHTML 
 function setText(el, v) { v = String(v); if (el._t !== v) { el._t = v; el.textContent = v; } }
 function setCls(el, c, on) { if (el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); }
 function setDis(el, d) { if (el.disabled !== !!d) el.disabled = !!d; }
+const HNAME = { sable: 'Sable', orrin: 'Orrin', wren: 'Wren' };
+const JOIN = { orrin: 'Defeat the Gutter King at stage 5 to free Brother Orrin.', wren: 'Defeat Sister Mire at stage 10 to meet Wren.' };
 
 // Hold-to-confirm for actions that can't be undone.
 function holdButton(btn, ms, action) {
@@ -27,10 +30,29 @@ function holdButton(btn, ms, action) {
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => btn.addEventListener(t, stop));
 }
 
+// Small portrait of a hero in a skin, drawn into a data URL once.
+const portraitCache = new Map();
+function portrait(hero, map) {
+  const key = hero + JSON.stringify(map);
+  if (portraitCache.has(key)) return portraitCache.get(key);
+  const sp = sprite(hero, null, null, map);
+  const c = document.createElement('canvas'); c.width = sp.w; c.height = sp.h;
+  c.getContext('2d').drawImage(sp.img, 0, 0);
+  const url = c.toDataURL(); portraitCache.set(key, url); return url;
+}
+
+// Segmented Sable | Orrin switch shared by several tabs.
+function heroSwitch(ui, onChange) {
+  const el = h(`<div class="seg"><button data-h="sable">Sable</button><button data-h="orrin">Orrin</button><button data-h="wren">Wren</button></div>`);
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { ui.hero = b.dataset.h; A.play('ui'); onChange(); ui.update(true); }));
+  const update = s => el.querySelectorAll('button').forEach(b => { setCls(b, 'on', b.dataset.h === ui.hero); setDis(b, !L.heroActive(s, b.dataset.h)); });
+  return { el, update };
+}
+
 export class UI {
   constructor(game) {
-    this.g = game; // { s, setState, renderer, pause }
-    this.tab = 'upgrades'; this.buyN = 1; this.views = {};
+    this.g = game;
+    this.tab = 'upgrades'; this.buyN = 1; this.hero = 'sable'; this.views = {};
     this.tipI = 0;
     paintIcons();
     document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { A.play('ui'); this.show(b.dataset.tab); }));
@@ -49,6 +71,7 @@ export class UI {
 
   show(tab) {
     this.tab = tab;
+    if (!L.heroActive(this.s, this.hero)) this.hero = 'sable';
     document.querySelectorAll('#tabs button').forEach(b => setCls(b, 'on', b.dataset.tab === tab));
     const panel = $('panel');
     panel.textContent = '';
@@ -58,62 +81,62 @@ export class UI {
     this.update(true);
   }
 
-  // ---------- skill bar ----------
+  // ---------- skill bar: every learned active skill ----------
   buildSkillbar() {
     const bar = $('skillbar'); bar.textContent = '';
     this.skillBtns = SKILLS.filter(d => d.active).map(d => {
-      const b = h(`<button class="sk"><div class="cdfill"></div><span class="nm">${d.name}</span><span class="au">AUTO</span></button>`);
-      b.addEventListener('click', () => {
-        const ev = [];
-        if (L.castSkill(this.s, d.id, ev)) { this.g.feed(ev); }
-        else if (this.s.skills[d.id] === 0) this.show('skills');
-      });
+      const b = h(`<button class="sk ${d.who}"><div class="cdfill"></div><span class="nm">${d.name}</span><span class="au"></span></button>`);
+      b.addEventListener('click', () => { const ev = []; if (L.castSkill(this.s, d.id, ev)) this.g.feed(ev); });
       bar.appendChild(b);
       return { d, b, fill: b.querySelector('.cdfill'), au: b.querySelector('.au') };
     });
   }
   updateSkillbar() {
     const s = this.s;
-    setCls($('skillbar'), 'hidden', !this.skillBtns.some(k => s.skills[k.d.id] > 0 && (!k.d.needs || s.perks[k.d.needs])));
+    let any = false;
     for (const k of this.skillBtns) {
       const { d, b, fill, au } = k;
-      const hidden = (d.needs && !s.perks[d.needs]) || s.skills[d.id] === 0;
-      setCls(b, 'hidden', hidden);
-      const learned = s.skills[d.id] > 0;
-      setCls(b, 'locked', !learned);
+      const shown = s.skills[d.id] > 0 && L.skillUnlocked(s, d.id);
+      setCls(b, 'hidden', !shown);
+      if (!shown) continue;
+      any = true;
       const cd = s.cd[d.id] || 0;
-      const f = learned ? cd / d.cd : 1;
-      const pct = Math.round(f * 100) + '%';
+      const pct = Math.round(cd / d.cd * 100) + '%';
       if (fill._h !== pct) { fill._h = pct; fill.style.height = pct; }
-      setCls(b, 'ready', learned && cd <= 0);
-      setText(au, !learned ? 'NOT LEARNED' : cd > 0 ? Math.ceil(cd) + 's' + (s.auto[d.id] ? ' · AUTO' : '') : (s.auto[d.id] ? 'AUTO' : 'READY'));
-      setCls(au, 'on', learned && s.auto[d.id]);
+      const cost = L.manaCost(s, d.id), autoOn = s.autoOwned[d.id] && s.auto[d.id];
+      setCls(b, 'ready', cd <= 0 && s.mana >= cost);
+      setCls(b, 'nomana', cd <= 0 && s.mana < cost);
+      setText(au, (cd > 0 ? Math.ceil(cd) + 's' : cost + ' mp') + (autoOn ? ' ●' : ''));
+      setCls(au, 'on', autoOn);
     }
+    setCls($('skillbar'), 'hidden', !any);
+    setCls($('manabar'), 'hidden', !any);
+    const mm = L.maxMana(s), mw = Math.round(100 * s.mana / mm) + '%';
+    if ($('manafill')._w !== mw) { $('manafill')._w = mw; $('manafill').style.width = mw; }
+    setText($('manatext'), `Mana ${Math.floor(s.mana)} / ${mm}`);
   }
 
-  // ---------- per-frame-ish update (5 Hz) ----------
+  // ---------- 5 Hz update ----------
   update(force) {
     const s = this.s;
     setText($('gold'), fmt(Math.floor(s.gold)));
     setText($('sigils'), s.sigils);
     setText($('embers'), fmt(s.embers));
-    setCls($('sigils').parentElement, 'hidden', s.sigils === 0 && !Object.keys(s.perks).length);
+    setCls($('sigils').parentElement, 'hidden', s.sigils === 0 && !s.vows);
     setCls($('embers').parentElement, 'hidden', !s.embers && !L.vowUnlocked(s));
     setText($('level'), s.level);
     const xpw = Math.round(100 * s.xp / L.xpNeed(s.level)) + '%';
     if ($('xpfill')._w !== xpw) { $('xpfill')._w = xpw; $('xpfill').style.width = xpw; }
 
-    // stage bar
     setText($('stageNum'), 'Stage ' + s.stage);
     setText($('place'), L.placeOf(s.stage));
     setDis($('prevStage'), s.stage <= 1);
     setDis($('nextStage'), s.stage >= s.maxStage);
     const pips = $('pips'), boss = L.isBoss(s.stage), key = boss ? 'b' : 'n' + T.killsPerStage;
-    if (pips._k !== key) { pips._k = key; pips.innerHTML = boss ? '<i class="boss"></i>' : '<i></i>'.repeat(T.killsPerStage); }
+    if (pips._k !== key) { pips._k = key; pips._n = -1; pips.innerHTML = boss ? '<i class="boss"></i>' : '<i></i>'.repeat(T.killsPerStage); }
     const kills = boss ? 0 : Math.min(s.kills, T.killsPerStage);
     if (pips._n !== kills) { pips._n = kills; [...pips.children].forEach((p, i) => setCls(p, 'on', i < kills)); }
 
-    // foe label
     const foe = $('foe');
     if (s.enemy) { setText($('foeName'), s.enemy.name); setText($('foeHp'), s.enemy.boss ? fmt(Math.max(0, s.enemy.hp)) + ' / ' + fmt(s.enemy.maxHp) : ''); }
     else { setText($('foeName'), ''); setText($('foeHp'), ''); }
@@ -123,19 +146,17 @@ export class UI {
     setText(pt, s.autoAdvance ? 'Pushing ›' : 'Farming ↺');
     setCls(pt, 'farm', !s.autoAdvance);
 
-    // goal line
     const goal = L.nextGoal(s);
     let text = goal.text;
-    if (goal.kind === 'likely' && !goal.boss) text = TIPS[this.tipI % TIPS.length];
+    if (goal.kind === 'info' && goal.boss && this.tipI % 3 === 2) text = TIPS[Math.floor(this.tipI / 3) % TIPS.length];
     setText($('goalText'), text);
     const g = $('goal');
     for (const c of ['likely', 'close', 'notyet', 'act', 'info']) setCls(g, c, goal.kind === c);
     this.goalTab = goal.tab || null;
-    setCls($('goalBtn'), 'hidden', !( !s.autoAdvance && s.kills >= T.killsPerStage && s.stage + 1 <= s.maxStage));
+    setCls($('goalBtn'), 'hidden', !(!s.autoAdvance && s.kills >= T.killsPerStage && s.stage + 1 <= s.maxStage));
 
-    // tab badges
     const badge = (tab, on) => setCls(document.querySelector(`#tabs [data-tab="${tab}"] .badge`), 'hidden', !on);
-    badge('skills', s.skillPoints > 0 && SKILLS.some(d => L.canLearn(s, d.id)));
+    badge('skills', SKILLS.some(d => L.canLearn(s, d.id)));
     badge('party', SIGIL_USES.some(u => L.canSpendSigil(s, u.id)));
     badge('vow', L.vowUnlocked(s) && L.embersFor(s) >= Math.max(3, s.embers * 0.5));
 
@@ -143,35 +164,42 @@ export class UI {
     const v = this.views[this.tab]; if (v && v.update) v.update(force);
   }
 
-  // ---------- tabs ----------
+  // ---------- Arms: five upgrades per hero ----------
   build_upgrades() {
-    const el = h(`<div><div class="ph"><h2>Arms &amp; Armour</h2><div class="seg"><button data-n="1">×1</button><button data-n="10">×10</button><button data-n="0">Max</button></div></div><div class="list"></div>
-      <p class="note">Gold makes you stronger. Every ${25} levels an upgrade triples in power.</p></div>`);
-    el.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { this.buyN = +b.dataset.n; A.play('ui'); this.update(true); }));
+    const el = h(`<div><div class="ph"><h2>Arms</h2><div class="seg amt"><button data-n="1">×1</button><button data-n="10">×10</button><button data-n="0">Max</button></div></div>
+      <div class="herobar"></div><div class="list"></div>
+      <p class="note">Gold buys Arms. Levels from experience make every hero stronger too: +${Math.round((T.levelBonus - 1) * 100)}% damage and health per level.</p></div>`);
+    el.querySelectorAll('.amt button').forEach(b => b.addEventListener('click', () => { this.buyN = +b.dataset.n; A.play('ui'); this.update(true); }));
+    const hs = heroSwitch(this, () => {}); el.querySelector('.herobar').appendChild(hs.el);
+    const lock = h(`<div class="card hidden"><h3></h3><p></p></div>`);
+    el.querySelector('.herobar').after(lock);
     const list = el.querySelector('.list');
     const rows = UPGRADES.map(u => {
-      const r = h(`<div class="row"><div class="who ${u.who}"></div><div class="mid"><div class="t"><span>${u.name}</span><em></em></div><div class="d"></div></div><button class="buy"><small></small><span></span></button></div>`);
+      const r = h(`<div class="row"><div class="who"></div><div class="mid"><div class="t"><span>${u.name}</span><em></em></div><div class="d"></div></div><button class="buy"><small></small><span></span></button></div>`);
       const btn = r.querySelector('.buy');
       btn.addEventListener('click', () => {
-        const s = this.s; const n = this.buyN === 0 ? L.maxAffordable(s, u.id) : this.buyN;
-        if (n > 0 && L.buy(s, u.id, n)) { A.play('buy'); this.update(true); }
+        const s = this.s, hh = this.hero; const n = this.buyN === 0 ? L.maxAffordable(s, hh, u.id) : this.buyN;
+        if (n > 0 && L.buy(s, hh, u.id, n)) { A.play('buy'); this.update(true); }
       });
       list.appendChild(r);
-      return { u, r, lv: r.querySelector('.t em'), d: r.querySelector('.d'), btn, small: btn.querySelector('small'), span: btn.querySelector('span') };
+      return { u, r, who: r.querySelector('.who'), lv: r.querySelector('.t em'), d: r.querySelector('.d'), btn, small: btn.querySelector('small'), span: btn.querySelector('span') };
     });
     const update = () => {
-      const s = this.s;
-      el.querySelectorAll('.seg button').forEach(b => setCls(b, 'on', +b.dataset.n === this.buyN));
+      const s = this.s, hh = this.hero, active = L.heroActive(s, hh);
+      hs.update(s);
+      el.querySelectorAll('.amt button').forEach(b => setCls(b, 'on', +b.dataset.n === this.buyN));
+      setCls(lock, 'hidden', active); setCls(list, 'hidden', !active);
+      if (!active) { setText(lock.querySelector('h3'), HNAME[hh] + ' has not joined yet'); setText(lock.querySelector('p'), JOIN[hh]); }
+      if (!active) return;
       for (const x of rows) {
-        const { u } = x, lvl = s.up[u.id], usable = L.canUseUpgrade(s, u.id);
-        setCls(x.r, 'locked', !usable);
+        const { u } = x, lvl = s.up[hh][u.id];
+        x.who.className = 'who ' + hh;
         setText(x.lv, 'Lv ' + lvl + (u.max ? ' / ' + u.max : ''));
-        if (!usable) { setText(x.d, 'Needs Brother Orrin. Free him with a Sigil in the Party tab.'); setText(x.small, 'LOCKED'); setText(x.span, '-'); setDis(x.btn, true); continue; }
-        let n = this.buyN === 0 ? Math.max(1, L.maxAffordable(s, u.id)) : this.buyN;
+        let n = this.buyN === 0 ? Math.max(1, L.maxAffordable(s, hh, u.id)) : this.buyN;
         if (u.max) n = Math.min(n, u.max - lvl);
         const maxed = u.max && lvl >= u.max;
-        const cost = maxed ? 0 : L.bulkCost(u.id, lvl, n);
-        setText(x.d, maxed ? describe(s, u.id, lvl) : describe(s, u.id, lvl, lvl + n));
+        const cost = maxed ? 0 : L.bulkCost(hh, u.id, lvl, n);
+        setText(x.d, maxed ? describe(s, hh, u.id, lvl) : describe(s, hh, u.id, lvl, lvl + n));
         setText(x.small, maxed ? 'MAX' : '+' + n);
         setText(x.span, maxed ? '-' : fmt(cost));
         setDis(x.btn, maxed || cost > s.gold);
@@ -180,63 +208,105 @@ export class UI {
     return { el, update };
   }
 
+  // ---------- Skills: ten per hero ----------
   build_skills() {
-    const el = h(`<div><div class="ph"><h2>Skills</h2><small class="pts"></small></div><div class="list"></div>
-      <p class="note">Each level gives one skill point. Active skills can cast themselves: switch AUTO on and forget about them.</p></div>`);
+    const el = h(`<div><div class="ph"><h2>Skills</h2><small class="pts"></small></div><div class="herobar"></div><div class="list"></div>
+      <p class="note">Every level gives a skill point. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button).</p></div>`);
+    const hs = heroSwitch(this, () => {}); el.querySelector('.herobar').appendChild(hs.el);
     const list = el.querySelector('.list');
     const rows = SKILLS.map(d => {
-      const r = h(`<div class="row"><div class="who ${d.who}"></div><div class="mid"><div class="t"></div><div class="d"></div>${d.active ? '<div class="toggle" style="border:0;padding:6px 0 0;font-size:13px"><span>Auto-cast</span><button class="sw"></button></div>' : ''}</div><button class="buy pt"><small>LEARN</small><span>1 pt</span></button></div>`);
-      const btn = r.querySelector('.buy'), sw = r.querySelector('.sw');
+      const r = h(`<div class="row skill" data-who="${d.who}"><div class="who ${d.who}"></div><div class="mid"><div class="t"><span>${d.name}</span><em></em></div><div class="d"></div>${d.active ? '<div class="toggle mini"><span class="al">Auto-cast</span><button class="sw"></button><button class="plain buyauto"></button></div>' : ''}</div><button class="buy pt"><small>LEARN</small><span>1 pt</span></button></div>`);
+      const btn = r.querySelector('.buy'), sw = r.querySelector('.sw'), ba = r.querySelector('.buyauto');
       btn.addEventListener('click', () => { if (L.learn(this.s, d.id)) { A.play('level'); this.update(true); } });
+      if (ba) ba.addEventListener('click', () => { if (L.buyAuto(this.s, d.id)) { A.play('buy'); this.update(true); } });
       if (sw) sw.addEventListener('click', () => { this.s.auto[d.id] = !this.s.auto[d.id]; A.play('ui'); this.update(true); });
       list.appendChild(r);
-      return { d, r, t: r.querySelector('.t'), dd: r.querySelector('.d'), btn, sw };
+      return { d, r, lv: r.querySelector('.t em'), dd: r.querySelector('.d'), btn, sw, ba };
     });
     const update = () => {
       const s = this.s;
+      hs.update(s);
       setText(el.querySelector('.pts'), s.skillPoints + ' point' + (s.skillPoints === 1 ? '' : 's'));
       for (const x of rows) {
-        const { d } = x, r = s.skills[d.id], hide = d.needs && !s.perks[d.needs];
-        setCls(x.r, 'locked', hide);
-        setText(x.t, d.name + `  ${r}/${d.max}`);
-        const desc = r === 0 ? d.desc(1) : r < d.max ? d.desc(r) + ' Next: ' + d.desc(r + 1).replace(/^[^0-9+]*/, '') : d.desc(r);
-        setText(x.dd, hide ? 'Brother Orrin\'s skill. Free him first.' : desc + (d.active ? ` Cooldown ${d.cd}s.` : ''));
+        const { d } = x, r = s.skills[d.id], open = L.skillUnlocked(s, d.id);
+        setCls(x.r, 'hidden', d.who !== this.hero);
+        if (d.who !== this.hero) continue;
+        setCls(x.r, 'locked', !open);
+        setText(x.lv, (d.active ? 'active · ' : 'passive · ') + `${r}/${d.max}`);
+        let desc;
+        if (!open) desc = !L.heroActive(s, d.who) ? `${JOIN[d.who]} Then reach stage ${d.unlock}.` : `Unlocks at stage ${d.unlock}.`;
+        else if (r === 0) desc = d.desc(1);
+        else if (r < d.max) desc = d.desc(r) + ' Next rank: ' + d.desc(r + 1);
+        else desc = d.desc(r);
+        if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.`;
+        setText(x.dd, desc);
+        setText(x.btn.querySelector('small'), !open ? 'LOCKED' : r >= d.max ? 'MAX' : 'LEARN');
         setDis(x.btn, !L.canLearn(s, d.id));
-        if (x.sw) { setCls(x.sw, 'on', s.auto[d.id]); setCls(x.sw.parentElement, 'hidden', hide || r === 0); }
+        if (x.sw) {
+          const owned = !!s.autoOwned[d.id];
+          setCls(x.sw.parentElement, 'hidden', r === 0);
+          setCls(x.sw, 'hidden', !owned); setCls(x.ba, 'hidden', owned);
+          setCls(x.sw, 'on', s.auto[d.id]);
+          if (!owned) { setText(x.ba, 'Buy auto-cast · ' + fmt(L.autoCost(d.id)) + ' gold'); setDis(x.ba, !L.canBuyAuto(s, d.id)); }
+        }
       }
     };
     return { el, update };
   }
 
+  // ---------- Party: heroes, Sigil gifts, skins ----------
   build_party() {
     const el = h(`<div>
       <div class="card"><h3>Sable</h3><p>The last blade of the Quiet Hand. Quick, quiet, out of patience.</p><div class="stats sable"></div></div>
-      <div class="card orrincard"><h3>Brother Orrin</h3><p class="op"></p><div class="stats orrin"></div></div>
-      <div class="ph"><h2>Sigils</h2><small class="sg"></small></div><div class="list"></div>
-      <p class="note">A Sigil drops the first time you beat each boss: five in Chapter One. Spend them here. They are never lost, not even by the Vow.</p></div>`);
-    const list = el.querySelector('.list');
+      <div class="card"><h3>Brother Orrin</h3><p class="op"></p><div class="stats orrin"></div></div>
+      <div class="card"><h3>Wren</h3><p class="wp"></p><div class="stats wren"></div></div>
+      <div class="ph"><h2>Sigil gifts</h2><small class="sg"></small></div><div class="list gifts"></div>
+      <p class="note">Sigils come only from taking the Vow of Ash: one for every ${T.sigilEvery} stages you reached. Each rank of a gift costs one Sigil more than the last.</p>
+      <div class="ph"><h2>Skins</h2><small class="sk2"></small></div><div class="skins"></div>
+      <p class="note">Skins are unlocked by taking the Vow. They change only how the heroes look.</p></div>`);
+    const list = el.querySelector('.gifts');
     const rows = SIGIL_USES.map(u => {
-      const r = h(`<div class="row"><div class="who"></div><div class="mid"><div class="t">${u.name}</div><div class="d">${u.desc}</div></div><button class="buy pt"><small>SPEND</small><span>${u.cost} sigil</span></button></div>`);
+      const r = h(`<div class="row"><div class="who"></div><div class="mid"><div class="t"><span>${u.name}</span><em></em></div><div class="d"></div></div><button class="buy pt"><small>RANK UP</small><span></span></button></div>`);
       const btn = r.querySelector('.buy');
       btn.addEventListener('click', () => { if (L.spendSigil(this.s, u.id)) { A.play('deed'); this.update(true); } });
       list.appendChild(r);
-      return { u, r, btn, small: btn.querySelector('small'), d: r.querySelector('.d') };
+      return { u, r, btn, lv: r.querySelector('.t em'), d: r.querySelector('.d'), small: btn.querySelector('small'), span: btn.querySelector('span') };
+    });
+    const skinBox = el.querySelector('.skins');
+    const skins = SKINS.map(k => {
+      const b = h(`<button class="skin"><img alt=""><span class="nm">${k.name}</span><span class="req"></span></button>`);
+      b.querySelector('img').src = portrait(k.who, k.map);
+      b.addEventListener('click', () => { if (L.setSkin(this.s, k.id)) { A.play('ui'); this.update(true); } });
+      skinBox.appendChild(b);
+      return { k, b, req: b.querySelector('.req') };
     });
     const update = () => {
       const s = this.s;
-      el.querySelector('.stats.sable').innerHTML = statHtml([
-        ['Damage', fmt(L.sableDps(s)) + '/s'], ['Tap', fmt(L.tapDmg(s))], ['Crit chance', Math.round(L.critChance(s) * 100) + '%'], ['Party health', fmt(L.maxHp(s))]]);
-      const freed = !!s.perks.orrin;
-      setText(el.querySelector('.op'), freed ? 'Defrocked bone-surgeon. Heals the party and swings a mallet. Sings, sadly.' : 'Locked in the stocks past stage 5 for "unlicensed mercy". Spend 1 Sigil below to free him.');
-      el.querySelector('.stats.orrin').innerHTML = freed ? statHtml([['Damage', fmt(L.orrinDps(s)) + '/s'], ['Healing', fmt(L.regenPerSec(s)) + '/s']]) : '';
-      setText(el.querySelector('.sg'), s.sigils + ' unspent');
+      const stat = (hh) => statHtml([['Damage', fmt(L.heroDps(s, hh)) + '/s'], ['Health', fmt(L.maxHp(s, hh))],
+        ['Crit', Math.round(L.critChance(s, hh) * 100) + '% ×' + L.critMult(s, hh).toFixed(1)], ['Resilience', Math.round(L.resist(s, hh) * 100) + '%']]);
+      el.querySelector('.stats.sable').innerHTML = stat('sable') + (L.tapAllowed(s) ? statHtml([['Tap', fmt(L.tapDmg(s))]]) : '');
+      setText(el.querySelector('.op'), s.orrin ? 'Defrocked bone-surgeon. Heals, revives and swings a mallet. Sings, sadly.' : 'Locked in the stocks for "unlicensed mercy". Defeat the Gutter King at stage 5 to free him.');
+      el.querySelector('.stats.orrin').innerHTML = s.orrin ? stat('orrin') : '';
+      setText(el.querySelector('.wp'), s.wren ? 'Canal scavenger and crossbow thief. Light hits, heavy pockets: her skills bring in gold and experience.' : 'Somewhere under the Drowned Steps. ' + JOIN.wren);
+      el.querySelector('.stats.wren').innerHTML = s.wren ? stat('wren') + statHtml([['Gold bonus', '+' + Math.round((L.goldMult(s) - 1) * 100) + '%'], ['Exp bonus', '+' + Math.round((L.xpMult(s) - 1) * 100) + '%']]) : '';
+      setText(el.querySelector('.sg'), s.sigils + ' Sigil' + (s.sigils === 1 ? '' : 's'));
       for (const x of rows) {
-        const owned = !!s.perks[x.u.id];
-        setText(x.small, owned ? 'DONE' : 'SPEND');
+        const r = s.perks[x.u.id] || 0, maxed = r >= SIGIL_MAX_RANK;
+        setText(x.lv, `${r}/${SIGIL_MAX_RANK}`);
+        setText(x.d, r === 0 ? x.u.desc(1) : maxed ? x.u.desc(r) : x.u.desc(r) + ' Next: ' + x.u.desc(r + 1));
+        setText(x.small, maxed ? 'MAX' : 'RANK UP');
+        setText(x.span, maxed ? '-' : L.sigilCost(s, x.u.id) + ' sigil' + (L.sigilCost(s, x.u.id) > 1 ? 's' : ''));
         setDis(x.btn, !L.canSpendSigil(s, x.u.id));
-        setCls(x.r, 'locked', owned);
-        if (x.u.needStage) setText(x.d, x.u.desc + (s.maxStageEver < x.u.needStage && !owned ? ` Reach stage ${x.u.needStage} first.` : ''));
       }
+      let open = 0;
+      for (const x of skins) {
+        const ok = L.skinUnlocked(s, x.k.id); if (ok) open++;
+        setCls(x.b, 'locked', !ok);
+        setCls(x.b, 'on', s.skin[x.k.who] === x.k.id);
+        setCls(x.b, 'hidden', !L.heroActive(s, x.k.who));
+        setText(x.req, ok ? (s.skin[x.k.who] === x.k.id ? 'wearing' : HNAME[x.k.who]) : `after ${x.k.vows} vow${x.k.vows > 1 ? 's' : ''}`);
+      }
+      setText(el.querySelector('.sk2'), `${open} / ${SKINS.length}`);
     };
     return { el, update };
   }
@@ -244,25 +314,27 @@ export class UI {
   build_vow() {
     const el = h(`<div>
       <div class="card locked-card"><h3>The Vow of Ash</h3><p>Defeat <b>the Ash-Warden</b> at stage ${T.vowUnlockBoss} to learn the Vow.</p>
-        <p>Taking the Vow sends you back to stage 1 in exchange for Embers. Each Ember gives <b>+${T.emberDmg * 100}% damage</b> and <b>+${T.emberGold * 100}% gold</b>, forever.</p></div>
+        <p>Taking the Vow sends you back to stage 1 in exchange for Embers and Sigils. Each Ember gives <b>+${T.emberDmg * 100}% damage</b> and <b>+${T.emberGold * 100}% gold</b>, forever. Sigils buy gifts in the Party tab. Your first Vow also unlocks skins.</p></div>
       <div class="card open-card"><h3>The Vow of Ash</h3>
         <div class="stats vs"></div>
-        <p><b>You lose:</b> stage, gold and Arms upgrades.</p>
-        <p><b>You keep:</b> level, skills, Sigils and their gifts, Orrin, deeds and all Embers.</p>
+        <p><b>You lose:</b> stage, gold and all Arms upgrades.</p>
+        <p><b>You keep:</b> level, skills, Sigil gifts, skins, Orrin, deeds and all Embers.</p>
         <p class="when"></p>
         <button class="big" id="vowBtn"><div class="hold"></div><span>Hold to take the Vow</span></button>
       </div></div>`);
     holdButton(el.querySelector('#vowBtn'), 1400, () => {
-      const g = L.takeVow(this.s); if (g > 0) { A.play('boss'); this.g.toast(`You took the Vow. +${g} Embers.`); this.g.renderer.addShake(0.5); this.update(true); }
+      const g = L.takeVow(this.s);
+      if (g) { A.play('boss'); this.g.toast(`You took the Vow. +${g.embers} Embers, +${g.sigils} Sigil${g.sigils > 1 ? 's' : ''}.`); if (this.s.vows === 1) this.g.toast('Skins unlocked (Party tab).'); this.g.renderer.addShake(0.5); this.update(true); }
     });
     const update = () => {
       const s = this.s, open = L.vowUnlocked(s);
       setCls(el.querySelector('.locked-card'), 'hidden', open);
       setCls(el.querySelector('.open-card'), 'hidden', !open);
       if (!open) return;
-      const gain = L.embersFor(s);
-      el.querySelector('.vs').innerHTML = statHtml([['Embers now', fmt(s.embers)], ['You would gain', '+' + fmt(gain)], ['Damage bonus', '+' + Math.round(s.embers * T.emberDmg * 100) + '% → +' + Math.round((s.embers + gain) * T.emberDmg * 100) + '%'], ['Best stage this run', s.maxStage]]);
-      setText(el.querySelector('.when'), gain <= 0 ? 'Reach past stage 12 this run to earn Embers.' : gain >= Math.max(3, s.embers * 0.5) ? 'A good moment: this Vow would make you much stronger.' : 'You can, but going a few stages further first earns more Embers.');
+      const gain = L.embersFor(s), sig = L.sigilsFor(s);
+      el.querySelector('.vs').innerHTML = statHtml([['Embers now', fmt(s.embers)], ['Embers gained', '+' + fmt(gain)], ['Sigils gained', '+' + sig],
+        ['Damage bonus', '+' + Math.round(s.embers * T.emberDmg * 100) + '% → +' + Math.round((s.embers + gain) * T.emberDmg * 100) + '%'], ['Best stage this run', s.maxStage], ['Vows taken', s.vows]]);
+      setText(el.querySelector('.when'), gain <= 0 ? 'Reach past stage 12 this run to earn Embers.' : gain >= Math.max(3, s.embers * 0.5) ? 'A good moment: this Vow would make you much stronger.' : 'You can, but going a few stages further first earns more.');
       setDis(el.querySelector('#vowBtn'), gain <= 0);
     };
     return { el, update };
@@ -290,11 +362,11 @@ export class UI {
   }
 
   build_settings() {
-    const s = this.s;
     const el = h(`<div>
       <div class="ph"><h2>Camp</h2><small class="saved"></small></div>
       <div class="toggle" data-k="sound"><div>Sound</div><button class="sw"></button></div>
       <div class="toggle" data-k="shake"><div>Screen shake</div><button class="sw"></button></div>
+      <div class="toggle" data-k="tapping"><div>Tapping<small>Tap the fight to help strike, on stages 1 to ${T.tapUntilStage} only. Switch off to hide it.</small></div><button class="sw"></button></div>
       <div class="toggle" data-k="holdTap"><div>Hold to keep striking<small>Keep your thumb on the fight to strike ${T.holdTapRate} times a second.</small></div><button class="sw"></button></div>
       <div class="toggle" data-k="autoChallenge"><div>Auto-challenge bosses<small>After a fall, walk back to the boss once the fight looks winnable.</small></div><button class="sw"></button></div>
       <div class="card"><h3>Your save</h3>
@@ -306,7 +378,7 @@ export class UI {
       </div>
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
-      <p class="note">Ashveil · test build 0.1 · an original game made for henk.</p>
+      <p class="note">Ashveil · test build 0.2 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -343,7 +415,7 @@ export class UI {
   showStory(key) {
     const st = STORY[key]; if (!st) return false;
     const body = $('modalBody');
-    body.innerHTML = `<div class="kicker">${key === 'ending' ? 'Chapter One · End' : 'Chapter One'}</div><h2>${st.title}</h2>` +
+    body.innerHTML = `<div class="kicker">${key === 'ending' ? 'Chapter One · End' : key === 'rework' ? 'Update' : 'Chapter One'}</div><h2>${st.title}</h2>` +
       st.lines.map(([who, text]) => who ? `<div class="line"><span class="sp ${spClass(who)}">${who}</span>${esc(text)}</div>` : `<div class="line narr">${esc(text)}</div>`).join('');
     setText($('modalNext'), 'Continue');
     $('modal').classList.remove('hidden');
@@ -353,7 +425,7 @@ export class UI {
     const body = $('modalBody');
     body.innerHTML = `<div class="kicker">While you were away</div><h2>${fmtTime(r.seconds)} passed in Lowgate</h2>
       <dl class="away"><dt>Gold</dt><dd>+${fmt(r.gold)}</dd><dt>Foes slain</dt><dd>${fmt(r.kills)}</dd><dt>Levels</dt><dd>+${r.levels}</dd>
-      <dt>Stage</dt><dd>${r.stageFrom} → ${r.stageTo}</dd>${r.sigils ? `<dt>Sigils</dt><dd>+${r.sigils}</dd>` : ''}${r.falls ? `<dt>Falls</dt><dd>${r.falls}</dd>` : ''}</dl>
+      <dt>Stage</dt><dd>${r.stageFrom} → ${r.stageTo}</dd>${r.falls ? `<dt>Falls</dt><dd>${r.falls}</dd>` : ''}</dl>
       <p class="note">Worked out with the same rules as live play. Nothing was lost.</p>`;
     setText($('modalNext'), 'Back to the fight');
     $('modal').classList.remove('hidden');
@@ -370,14 +442,14 @@ export class UI {
   nextTip() { this.tipI++; }
 }
 
-function describe(s, id, lvl, next) {
+function describe(s, hh, id, lvl, next) {
   const v = (l) => {
     switch (id) {
-      case 'blade': return fmt(L.upgradeValue('blade', l) * L.dmgMult(s)) + '/s';
-      case 'strike': return fmt(L.upgradeValue('strike', l) * L.dmgMult(s)) + ' per tap';
-      case 'vit': return fmt(L.upgradeValue('vit', l) * L.hpMult(s)) + ' health';
-      case 'cudgel': return fmt(L.upgradeValue('cudgel', l) * L.dmgMult(s)) + '/s';
-      case 'salve': return ((T.baseRegenPct + L.upgradeValue('salve', l)) * 100).toFixed(1) + '% health/s';
+      case 'dmg': return fmt(L.upgradeValue(hh, 'dmg', l) * L.partyDmgMult(s)) + '/s';
+      case 'hp': return fmt(L.upgradeValue(hh, 'hp', l) * L.hpMult(s)) + ' health';
+      case 'cc': return Math.round(L.upgradeValue(hh, 'cc', l) * 100) + '% crit';
+      case 'cd': return '×' + L.upgradeValue(hh, 'cd', l).toFixed(1) + ' crit hits';
+      case 'res': return Math.round(L.upgradeValue(hh, 'res', l) * 100) + '% less damage';
     }
   };
   return next === undefined ? v(lvl) : `${v(lvl)} → ${v(next)}`;
@@ -385,8 +457,8 @@ function describe(s, id, lvl, next) {
 function statHtml(pairs) { return pairs.map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join(''); }
 function deedGoalText(d) {
   const n = fmt(d.goal);
-  return { kills: `Slay ${n} foes`, taps: `Strike ${n} times by hand`, bossKills: d.goal === 1 ? 'Defeat a boss' : `Defeat ${n} bosses`, falls: 'Fall in battle once',
-    bladeLvl: `Blade to level ${n}`, healed: `Orrin heals ${n} health`, awayReturns: 'Come back after time away', vows: 'Take the Vow of Ash', chapters: 'Finish Chapter One' }[d.stat] || '';
+  return { kills: `Slay ${n} foes`, bossKills: d.goal === 1 ? 'Defeat a boss' : `Defeat ${n} bosses`, falls: 'Fall in battle once',
+    bladeLvl: `Sable's Damage to level ${n}`, healed: `Heal ${n} health`, awayReturns: 'Come back after time away', vows: 'Take the Vow of Ash', chapters: 'Finish Chapter One' }[d.stat] || '';
 }
-function spClass(who) { return who === 'Orrin' ? 'orrin' : who === 'Sable' ? '' : 'foe'; }
+function spClass(who) { return who === 'Orrin' ? 'orrin' : who === 'Wren' ? 'wren' : who === 'Sable' ? '' : 'foe'; }
 function esc(t) { return t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }

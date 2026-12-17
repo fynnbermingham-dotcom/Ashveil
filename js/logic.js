@@ -1,5 +1,7 @@
 // Pure game logic. No DOM, no canvas: runs the same in the browser, offline catch-up and tools/sim.mjs.
-import { VERSION, TUNE as T, UPGRADES, SKILLS, SIGIL_USES, DEEDS, BANDS, BOSSES, ENDLESS_PLACE, MILESTONE_EVERY } from './data.js';
+import { VERSION, TUNE as T, HEROES, UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, DEEDS, BANDS, BOSSES, ENDLESS_PLACE, MILESTONE_EVERY } from './data.js';
+
+export const HERO_IDS = ['sable', 'orrin', 'wren'];
 
 // ---------- helpers ----------
 export function rng(state) { // mulberry32, deterministic per save
@@ -10,6 +12,9 @@ export function rng(state) { // mulberry32, deterministic per save
 }
 const upg = id => UPGRADES.find(u => u.id === id);
 export const skillDef = id => SKILLS.find(s => s.id === id);
+const sk = (s, id) => s.skills[id] || 0;
+
+function freshUps() { const u = () => ({ dmg: 1, hp: 0, cc: 0, cd: 0, res: 0 }); return { sable: u(), orrin: u(), wren: u() }; }
 
 export function newState(now = Date.now()) {
   return {
@@ -17,23 +22,33 @@ export function newState(now = Date.now()) {
     seed: (now ^ 0x9e3779b9) >>> 0,
     stage: 1, maxStage: 1, maxStageEver: 1, kills: 0, autoAdvance: true, autoChallenge: true,
     gold: 0, xp: 0, level: 1, skillPoints: 0,
-    up: { blade: 1, strike: 0, vit: 0, cudgel: 0, salve: 0 },
-    skills: { shadowstep: 0, fangs: 0, veil: 0, mend: 0, tonic: 0 },
-    auto: { shadowstep: true, veil: true, mend: true },
-    cd: { shadowstep: 0, veil: 0, mend: 0 },
-    veilLeft: 0,
-    perks: {}, sigils: 0, bossesBeaten: {}, embers: 0, vows: 0,
+    up: freshUps(),
+    skills: Object.fromEntries(SKILLS.map(d => [d.id, 0])),
+    auto: Object.fromEntries(SKILLS.filter(d => d.active).map(d => [d.id, true])), // switched on, but only works once bought
+    cd: Object.fromEntries(SKILLS.filter(d => d.active).map(d => [d.id, 0])),
+    buff: { veil: 0, mark: 0, flurry: 0, bloodlet: 0, sanctuary: 0, fence: 0 }, windfall: 0,
+    miracleUsed: false, mana: T.manaBase, autoOwned: {},
+    perks: {}, sigils: 0, orrin: false, wren: false, bossesBeaten: {}, embers: 0, vows: 0,
     deeds: {}, seen: {}, storyQueue: ['intro'],
     stats: { kills: 0, taps: 0, bossKills: 0, falls: 0, healed: 0, awayReturns: 0, chapters: 0, goldEarned: 0, playTime: 0 },
-    hp: T.baseHp, recover: 0, resting: false,
-    swing: { sable: 0, orrin: 0.4, enemy: 0 },
+    heroes: { sable: { hp: HEROES.sable.hp, down: 0 }, orrin: { hp: HEROES.orrin.hp, down: 0 }, wren: { hp: HEROES.wren.hp, down: 0 } },
+    recover: 0, resting: false,
+    swing: { sable: 0, orrin: 0.4, wren: 0.2, enemy: 0 },
     enemy: null, spawnIn: 0.6, lastFallBoss: false,
-    settings: { sound: true, shake: true, holdTap: true },
+    settings: { sound: true, shake: true, holdTap: true, tapping: true },
+    skin: { sable: 'sable', orrin: 'orrin', wren: 'wren' },
   };
 }
 
-// Fill in fields added in later versions so old saves keep working.
+// Old saves (version 1) used a different set of upgrades. Keep what still means something.
 export function migrate(s) {
+  if (!s.v || s.v < 2) {
+    const fresh = newState(s.created || Date.now());
+    fresh.deeds = s.deeds || {}; fresh.stats = { ...fresh.stats, ...(s.stats || {}) };
+    fresh.settings = { ...fresh.settings, ...(s.settings || {}) };
+    fresh.storyQueue = ['rework', 'intro'];
+    return fresh;
+  }
   const base = newState(s.created || Date.now());
   for (const k of Object.keys(base)) {
     if (s[k] === undefined) s[k] = base[k];
@@ -74,119 +89,190 @@ function deedBonus(s, key) {
   for (const d of DEEDS) if (s.deeds[d.id] && d.reward[key]) b += d.reward[key];
   return b;
 }
-export function dmgMult(s) {
-  return (1 + s.embers * T.emberDmg) * (1 + deedBonus(s, 'dmg')) * (s.perks.whet ? 1.35 : 1) * (1 + 0.15 * s.skills.tonic);
+const perk = (s, id) => (s.perks[id] || 0) * SIGIL_USES.find(u => u.id === id).per;
+export const levelMult = s => Math.pow(T.levelBonus, s.level - 1);
+export function partyDmgMult(s) {
+  return levelMult(s) * (1 + s.embers * T.emberDmg) * (1 + deedBonus(s, 'dmg')) * (1 + perk(s, 'whet')) * (1 + 0.10 * sk(s, 'tonic')) * (1 + 0.06 * sk(s, 'tithe'));
 }
-export function goldMult(s) { return (1 + s.embers * T.emberGold) * (1 + deedBonus(s, 'gold')) * (s.perks.coin ? 1.35 : 1); }
-export function xpMult(s) { return s.perks.dust ? 1.5 : 1; }
-export function hpMult(s) { return (1 + deedBonus(s, 'hp')) * (s.perks.lung ? 1.4 : 1); }
+export function goldMult(s) { return (1 + s.embers * T.emberGold) * (1 + deedBonus(s, 'gold')) * (1 + perk(s, 'coin')) * (1 + 0.10 * sk(s, 'pickpocket')) * (1 + 0.12 * sk(s, 'dice')) * (1 + 0.06 * sk(s, 'tithe')); }
+export function xpMult(s) { return (1 + perk(s, 'dust')) * (1 + 0.15 * sk(s, 'sermon')) * (1 + 0.12 * sk(s, 'keen')); }
+export function hpMult(s) { return levelMult(s) * (1 + deedBonus(s, 'hp')) * (1 + perk(s, 'lung')); }
 
 const milestone = lvl => Math.pow(T.milestoneMult, Math.floor(lvl / MILESTONE_EVERY));
-export function upgradeValue(id, lvl) {
+// Raw value of one upgrade for one hero at a level.
+export function upgradeValue(h, id, lvl) {
+  const H = HEROES[h];
   switch (id) {
-    case 'blade': return lvl <= 0 ? 0 : 5 * lvl * milestone(lvl);
-    case 'strike': return (2 + 3 * lvl) * milestone(lvl);
-    case 'vit': return T.baseHp * Math.pow(T.hpGrowth, lvl);
-    case 'cudgel': return lvl <= 0 ? 0 : 30 * lvl * milestone(lvl);
-    case 'salve': return 0.006 * lvl; // extra % of max hp healed per second
+    case 'dmg': return lvl <= 0 ? 0 : H.dmg * lvl * milestone(lvl);
+    case 'hp': return H.hp * Math.pow(1.09, lvl);
+    case 'cc': return T.baseCrit + 0.01 * lvl;
+    case 'cd': return (T.baseCritMult + 0.1 * lvl) * Math.pow(2, Math.floor(lvl / MILESTONE_EVERY));
+    case 'res': return lvl / (lvl + 30);
   }
   return 0;
 }
-export function sableDps(s) { return upgradeValue('blade', s.up.blade) * dmgMult(s); }
-export function orrinDps(s) { return s.perks.orrin ? upgradeValue('cudgel', s.up.cudgel) * dmgMult(s) : 0; }
-export function critChance(s) { return s.skills.fangs > 0 ? (5 + 4 * s.skills.fangs) / 100 : 0.03; }
-export function partyDps(s) { return sableDps(s) + orrinDps(s); }
-export function avgDps(s) { return partyDps(s) * (1 + critChance(s) * (T.critMult - 1)); }
+export const heroActive = (s, h) => h === 'sable' || (h === 'orrin' && s.orrin) || (h === 'wren' && s.wren);
+export function heroDps(s, h) { // damage per second without crits or buffs
+  if (!heroActive(s, h)) return 0;
+  let d = upgradeValue(h, 'dmg', s.up[h].dmg) * partyDmgMult(s);
+  if (h === 'sable') d *= 1 + 0.12 * sk(s, 'bleed');
+  return d;
+}
+export const critChance = (s, h) => upgradeValue(h, 'cc', s.up[h].cc);
+export const critMult = (s, h) => upgradeValue(h, 'cd', s.up[h].cd);
+export function maxHp(s, h) { return upgradeValue(h, 'hp', s.up[h].hp) * hpMult(s); }
+export function resist(s, h) { // share of damage removed
+  const r = upgradeValue(h, 'res', s.up[h].res);
+  return 1 - (1 - r) * (1 - 0.05 * sk(s, 'faith'));
+}
+export function regenPerSec(s, h) { return maxHp(s, h) * (T.baseRegenPct + 0.003 * sk(s, 'bonesetter')); }
+export function avgDps(s, h) {
+  const base = heroDps(s, h), cc = critChance(s, h), cm = critMult(s, h);
+  const twice = h === 'sable' ? 1 + 0.06 * sk(s, 'fangs') : 1;
+  return base * (1 + cc * (cm - 1)) * twice;
+}
+export function partyAvgDps(s) { return HERO_IDS.reduce((a, h) => a + avgDps(s, h), 0); }
 export function tapDmg(s) {
-  return upgradeValue('strike', s.up.strike) * dmgMult(s) * (1 + deedBonus(s, 'tap')) + 0.05 * partyDps(s);
+  return heroDps(s, 'sable') * T.swing.sable * T.tapShare;
 }
-export function maxHp(s) { return upgradeValue('vit', s.up.vit) * hpMult(s); }
-export function regenPerSec(s) {
-  return maxHp(s) * (T.baseRegenPct + (s.perks.orrin ? upgradeValue('salve', s.up.salve) : 0));
-}
+export function partyMaxHp(s) { return HERO_IDS.filter(h => heroActive(s, h)).reduce((a, h) => a + maxHp(s, h), 0); }
+export function partyHp(s) { return HERO_IDS.filter(h => heroActive(s, h)).reduce((a, h) => a + Math.max(0, s.heroes[h].hp), 0); }
 
 // ---------- costs ----------
-export function costOf(id, lvl) { const u = upg(id); return u.baseCost * Math.pow(u.growth, lvl); }
-export function bulkCost(id, lvl, n) {
-  const u = upg(id), g = u.growth;
-  return u.baseCost * Math.pow(g, lvl) * (Math.pow(g, n) - 1) / (g - 1);
+export function costOf(h, id, lvl) { const u = upg(id); return u.baseCost * HEROES[h].costMult * Math.pow(u.growth, lvl - (u.start || 0)); }
+export function bulkCost(h, id, lvl, n) {
+  const g = upg(id).growth;
+  return costOf(h, id, lvl) * (Math.pow(g, n) - 1) / (g - 1);
 }
-export function maxAffordable(s, id) {
-  const u = upg(id), lvl = s.up[id];
+export function maxAffordable(s, h, id) {
+  const u = upg(id), lvl = s.up[h][id], g = u.growth;
   const cap = u.max ? u.max - lvl : Infinity;
-  const g = u.growth, c0 = u.baseCost * Math.pow(g, lvl);
+  const c0 = costOf(h, id, lvl);
   let n = Math.floor(Math.log(s.gold * (g - 1) / c0 + 1) / Math.log(g));
   n = Math.max(0, Math.min(n, cap));
-  while (n > 0 && bulkCost(id, lvl, n) > s.gold) n--;
+  while (n > 0 && bulkCost(h, id, lvl, n) > s.gold) n--;
   return n;
 }
-export function canUseUpgrade(s, id) { const u = upg(id); return !u.needs || s.perks[u.needs]; }
-export function buy(s, id, n = 1) {
+export function buy(s, h, id, n = 1) {
   const u = upg(id);
-  if (!canUseUpgrade(s, id)) return 0;
-  if (u.max) n = Math.min(n, u.max - s.up[id]);
+  if (!heroActive(s, h)) return 0;
+  if (u.max) n = Math.min(n, u.max - s.up[h][id]);
   if (n <= 0) return 0;
-  const c = bulkCost(id, s.up[id], n);
+  const c = bulkCost(h, id, s.up[h][id], n);
   if (c > s.gold) return 0;
-  const hpBefore = maxHp(s);
-  s.gold -= c; s.up[id] += n;
-  if (id === 'vit') s.hp += maxHp(s) - hpBefore;
+  const before = maxHp(s, h);
+  s.gold -= c; s.up[h][id] += n;
+  if (id === 'hp' && !s.heroes[h].down) s.heroes[h].hp += maxHp(s, h) - before;
   return n;
 }
 
 // ---------- levels and skills ----------
 export const xpNeed = lvl => T.xpNeedBase * Math.pow(T.xpNeedGrowth, lvl - 1);
+function scaleHp(s, fn) { // keep each hero at the same share of health when max health changes
+  const f = HERO_IDS.map(h => s.heroes[h].hp / maxHp(s, h));
+  fn();
+  HERO_IDS.forEach((h, i) => { if (!s.heroes[h].down) s.heroes[h].hp = f[i] * maxHp(s, h); });
+}
 function addXp(s, amount, ev) {
   s.xp += amount;
-  while (s.xp >= xpNeed(s.level)) {
-    s.xp -= xpNeed(s.level); s.level++; s.skillPoints++;
-    ev && ev.push({ t: 'level', level: s.level });
-  }
+  if (s.xp < xpNeed(s.level)) return;
+  scaleHp(s, () => {
+    while (s.xp >= xpNeed(s.level)) {
+      s.xp -= xpNeed(s.level); s.level++; s.skillPoints++;
+      ev && ev.push({ t: 'level', level: s.level });
+    }
+  });
 }
-export function canLearn(s, id) {
+export function skillUnlocked(s, id) {
   const d = skillDef(id);
-  if (d.needs && !s.perks[d.needs]) return false;
-  return s.skillPoints > 0 && s.skills[id] < d.max;
+  if (!heroActive(s, d.who)) return false;
+  return s.maxStageEver >= d.unlock;
 }
+export function canLearn(s, id) { return skillUnlocked(s, id) && s.skillPoints > 0 && sk(s, id) < skillDef(id).max; }
 export function learn(s, id) {
   if (!canLearn(s, id)) return false;
-  s.skills[id]++; s.skillPoints--; return true;
+  s.skills[id]++; s.skillPoints--;
+  return true;
 }
-export function skillReady(s, id) { return s.skills[id] > 0 && s.cd[id] <= 0 && (!skillDef(id).needs || s.perks[skillDef(id).needs]); }
+const downed = s => HERO_IDS.find(h => heroActive(s, h) && s.heroes[h].down > 0);
+export const maxMana = s => T.manaBase + T.manaPerLevel * (s.level - 1);
+export const manaCost = (s, id) => Math.round(maxMana(s) * (skillDef(id).mana || 0) / 100);
+export const autoCost = id => enemyGold(Math.max(3, skillDef(id).unlock)) * T.autoCostMult;
+export function canBuyAuto(s, id) { return skillDef(id).active && !s.autoOwned[id] && sk(s, id) > 0 && s.gold >= autoCost(id); }
+export function buyAuto(s, id) { if (!canBuyAuto(s, id)) return false; s.gold -= autoCost(id); s.autoOwned[id] = true; s.auto[id] = true; return true; }
+export function skillReady(s, id) {
+  const who = skillDef(id).who;
+  return s.mana >= manaCost(s, id) && sk(s, id) > 0 && skillUnlocked(s, id) && s.cd[id] <= 0 && s.recover <= 0 && !(s.heroes[who].down > 0);
+}
 export function castSkill(s, id, ev) {
   if (!skillReady(s, id)) return false;
-  const r = s.skills[id], d = skillDef(id);
-  if (id === 'shadowstep') {
-    if (!s.enemy || s.enemy.hp <= 0) return false;
-    const dmg = (8 + 4 * r) * partyDps(s);
-    ev.push({ t: 'skill', id, dmg });
-    damageEnemy(s, dmg, false, 'sable', ev);
-  } else if (id === 'veil') {
-    s.veilLeft = 3 + r; ev.push({ t: 'skill', id });
-  } else if (id === 'mend') {
-    if (s.hp >= maxHp(s) - 0.5) return false;
-    const amt = Math.min(maxHp(s) - s.hp, maxHp(s) * (0.3 + 0.1 * r));
-    s.hp += amt; s.stats.healed += amt;
-    ev.push({ t: 'skill', id }, { t: 'heal', amt });
+  const r = sk(s, id), d = skillDef(id);
+  const fighting = s.enemy && s.enemy.hp > 0;
+  switch (id) {
+    case 'shadowstep': {
+      if (!fighting) return false;
+      const dmg = (8 + 4 * r) * heroDps(s, 'sable') * dmgTakenMult(s);
+      ev.push({ t: 'skill', id, dmg }); damageEnemy(s, dmg, ev); break;
+    }
+    case 'blossom': {
+      if (!fighting) return false;
+      const dmg = (20 + 10 * r) * heroDps(s, 'sable') * critMult(s, 'sable') * dmgTakenMult(s);
+      ev.push({ t: 'skill', id, dmg }); damageEnemy(s, dmg, ev); break;
+    }
+    case 'veil': s.buff.veil = 2 + r; ev.push({ t: 'skill', id }); break;
+    case 'mark': if (!fighting) return false; s.buff.mark = 8; ev.push({ t: 'skill', id }); break;
+    case 'flurry': if (!fighting) return false; s.buff.flurry = 4 + r; ev.push({ t: 'skill', id }); break;
+    case 'bloodlet': if (!fighting) return false; s.buff.bloodlet = 8; ev.push({ t: 'skill', id }); break;
+    case 'sanctuary': s.buff.sanctuary = 4 + r; ev.push({ t: 'skill', id }); break;
+    case 'volley': {
+      if (!fighting) return false;
+      const dmg = (10 + 4 * r) * heroDps(s, 'wren') * dmgTakenMult(s);
+      ev.push({ t: 'skill', id, dmg }); damageEnemy(s, dmg, ev); break;
+    }
+    case 'fence': s.buff.fence = 12 + 3 * r; ev.push({ t: 'skill', id }); break;
+    case 'count': {
+      const g = (10 + 5 * r) * enemyGold(s.stage) * goldMult(s);
+      s.gold += g; s.stats.goldEarned += g; ev.push({ t: 'skill', id }, { t: 'loot', gold: g }); break;
+    }
+    case 'windfall': s.windfall = 5 + r; ev.push({ t: 'skill', id }); break;
+    case 'mend': {
+      let total = 0;
+      for (const h of HERO_IDS) {
+        if (!heroActive(s, h) || s.heroes[h].down) continue;
+        const m = maxHp(s, h), amt = Math.min(m - s.heroes[h].hp, m * (0.2 + 0.08 * r));
+        s.heroes[h].hp += amt; total += amt;
+      }
+      if (total <= 0) return false;
+      s.stats.healed += total; ev.push({ t: 'skill', id }, { t: 'heal', amt: total }); break;
+    }
+    case 'salts': {
+      const h = downed(s); if (!h) return false;
+      s.heroes[h].down = 0; s.heroes[h].hp = maxHp(s, h) * (0.2 + 0.1 * r);
+      ev.push({ t: 'skill', id }, { t: 'revive', who: h }); break;
+    }
+    default: return false;
   }
   s.cd[id] = d.cd;
+  s.mana -= manaCost(s, id);
   return true;
 }
 
 // ---------- sigils ----------
-export function canSpendSigil(s, id) {
-  const u = SIGIL_USES.find(x => x.id === id);
-  if (s.perks[id] || s.sigils < u.cost) return false;
-  if (u.needStage && s.maxStageEver < u.needStage && s.maxStage < u.needStage) return false;
-  return true;
-}
+export const sigilCost = (s, id) => (s.perks[id] || 0) + 1;
+export function canSpendSigil(s, id) { return (s.perks[id] || 0) < SIGIL_MAX_RANK && s.sigils >= sigilCost(s, id); }
 export function spendSigil(s, id) {
   if (!canSpendSigil(s, id)) return false;
-  const u = SIGIL_USES.find(x => x.id === id);
-  s.sigils -= u.cost; s.perks[id] = true;
-  if (id === 'orrin') queueStory(s, 'orrinJoined');
-  if (id === 'lung') s.hp = Math.min(maxHp(s), s.hp * 1.4);
+  s.sigils -= sigilCost(s, id);
+  scaleHp(s, () => { s.perks[id] = (s.perks[id] || 0) + 1; });
   return true;
+}
+
+// ---------- skins ----------
+export const skinUnlocked = (s, id) => s.vows >= SKINS.find(k => k.id === id).vows;
+export function setSkin(s, id) {
+  const k = SKINS.find(x => x.id === id);
+  if (!k || !skinUnlocked(s, id)) return false;
+  s.skin[k.who] = id; return true;
 }
 
 // ---------- story ----------
@@ -196,19 +282,42 @@ export function queueStory(s, key) {
   s.storyQueue.push(key);
 }
 
+// ---------- damage modifiers ----------
+function dmgTakenMult(s) { // multiplier on damage the enemy takes
+  let m = 1;
+  if (s.buff.mark > 0) m *= 1.3 + 0.1 * sk(s, 'mark');
+  if (s.enemy && s.enemy.boss) m *= 1 + 0.15 * sk(s, 'assassin');
+  return m;
+}
+function incomingMult(s) {
+  let m = 1 - 0.04 * sk(s, 'plague');
+  if (s.buff.sanctuary > 0) m *= 0.5;
+  return m;
+}
+
 // ---------- boss readiness ----------
-// Compares how long the boss takes to kill with how long the party survives. Taps are left out on purpose:
+// Compares how long a fight takes with how long the party lasts. Taps are left out on purpose:
 // they turn a "close" fight into a win.
 export function readiness(s, stage) {
   const boss = isBoss(stage);
   const hp = boss ? bossHp(stage) : enemyHp(stage) * T.killsPerStage;
-  const ss = s.skills.shadowstep > 0 ? (8 + 4 * s.skills.shadowstep) * partyDps(s) / skillDef('shadowstep').cd : 0;
-  const ttk = hp / Math.max(1e-9, avgDps(s) + ss);
-  const veilUp = s.skills.veil > 0 ? (3 + s.skills.veil) / skillDef('veil').cd : 0;
-  const incoming = (boss ? bossHit(stage) / T.bossSwing : enemyHit(stage) / T.enemySwing) * (1 - veilUp * 0.7);
-  const mend = s.perks.orrin && s.skills.mend > 0 ? maxHp(s) * (0.3 + 0.1 * s.skills.mend) / skillDef('mend').cd * 0.6 : 0;
-  const net = incoming - regenPerSec(s) - mend;
-  const ttd = net <= 0 ? Infinity : maxHp(s) / net;
+  let dps = partyAvgDps(s) * (boss ? 1 + 0.15 * sk(s, 'assassin') : 1);
+  if (sk(s, 'shadowstep')) dps += (8 + 4 * sk(s, 'shadowstep')) * heroDps(s, 'sable') / 18;
+  const ttk = hp / Math.max(1e-9, dps);
+  const hit = (boss ? bossHit(stage) / T.bossSwing : enemyHit(stage) / T.enemySwing) * (1 - 0.04 * sk(s, 'plague'));
+  // effective health: each hero's health stretched by resilience; blows are split between heroes
+  const act = HERO_IDS.filter(h => heroActive(s, h));
+  let ehp = 0, regen = 0;
+  for (const h of act) {
+    const dodge = h === 'sable' ? 0.04 * sk(s, 'ghost') : 0;
+    const k = Math.max(0.05, (1 - resist(s, h)) * (1 - dodge));
+    ehp += maxHp(s, h) / k;
+    regen += regenPerSec(s, h) / k;
+  }
+  if (sk(s, 'mend')) regen += partyMaxHp(s) * (0.2 + 0.08 * sk(s, 'mend')) / 25 * 0.6;
+  const veil = sk(s, 'veil') ? (2 + sk(s, 'veil')) / 40 * 0.7 : 0;
+  const net = hit * (1 - veil) - regen;
+  const ttd = net <= 0 ? Infinity : ehp / net;
   const ratio = ttd / ttk;
   const verdict = ratio >= 1.5 ? 'likely' : ratio >= 0.8 ? 'close' : 'notyet';
   return { ttk, ttd, ratio, verdict };
@@ -220,6 +329,7 @@ function spawnEnemy(s, ev) {
   if (isBoss(st)) {
     const b = bossOf(st);
     s.enemy = { name: b.name, kind: b.kind, tint: b.tint, boss: true, hp: bossHp(st), maxHp: bossHp(st), extra: b };
+    s.miracleUsed = false;
     if (st <= T.chapterEnd) queueStory(s, 'boss' + st);
   } else {
     const foes = bandOf(st).foes;
@@ -230,7 +340,7 @@ function spawnEnemy(s, ev) {
   ev.push({ t: 'spawn', boss: s.enemy.boss });
 }
 
-function damageEnemy(s, dmg, crit, who, ev) {
+function damageEnemy(s, dmg, ev) {
   const e = s.enemy;
   if (!e || e.hp <= 0) return;
   e.hp -= dmg;
@@ -239,17 +349,21 @@ function damageEnemy(s, dmg, crit, who, ev) {
 
 function killEnemy(s, ev) {
   const e = s.enemy, st = s.stage;
-  const gold = enemyGold(st) * goldMult(s) * (e.boss ? T.bossGoldMult : 1);
-  const xp = T.xpBase * Math.pow(T.xpGrowth, st - 1) * xpMult(s) * (e.boss ? T.bossXpMult : 1);
+  const wf = s.windfall > 0 ? 3 : 1; if (s.windfall > 0) s.windfall--;
+  const gold = enemyGold(st) * goldMult(s) * (e.boss ? T.bossGoldMult * (1 + 0.3 * sk(s, 'robber')) : 1) * (s.buff.fence > 0 ? 2 : 1) * wf;
+  const xp = T.xpBase * Math.pow(T.xpGrowth, st - 1) * xpMult(s) * (e.boss ? T.bossXpMult * (1 + 0.3 * sk(s, 'lore')) : 1) * wf;
   s.gold += gold; s.stats.goldEarned += gold; s.stats.kills++;
   ev.push({ t: 'kill', gold, xp, boss: e.boss, name: e.name });
   addXp(s, xp, ev);
   s.enemy = null; s.spawnIn = T.respawnDelay;
+  s.buff.mark = 0;
   if (e.boss) {
     s.stats.bossKills++;
     if (!s.bossesBeaten[st] && st <= T.chapterEnd) {
-      s.bossesBeaten[st] = true; s.sigils++;
-      ev.push({ t: 'sigil', stage: st });
+      s.bossesBeaten[st] = true;
+      ev.push({ t: 'bossFirst', stage: st });
+      if (st === 5 && !s.orrin) { s.orrin = true; s.heroes.orrin.hp = maxHp(s, 'orrin'); s.heroes.orrin.down = 0; queueStory(s, 'orrinJoined'); ev.push({ t: 'joined', who: 'orrin' }); }
+      if (st === 10 && !s.wren) { s.wren = true; s.heroes.wren.hp = maxHp(s, 'wren'); s.heroes.wren.down = 0; queueStory(s, 'wrenJoined'); ev.push({ t: 'joined', who: 'wren' }); }
       if (st === T.vowUnlockBoss) queueStory(s, 'vow');
       if (st === T.chapterEnd) { queueStory(s, 'ending'); s.stats.chapters = Math.max(1, s.stats.chapters); }
     }
@@ -257,7 +371,7 @@ function killEnemy(s, ev) {
   } else {
     s.kills++;
     if (s.kills >= T.killsPerStage) {
-      if (s.stage === s.maxStage) { s.maxStage++; }
+      if (s.stage === s.maxStage) s.maxStage++;
       if (s.autoAdvance) advance(s, ev, false);
       else s.kills = T.killsPerStage;
     }
@@ -268,7 +382,10 @@ function advance(s, ev, fromBoss) {
   if (fromBoss && s.stage === s.maxStage) s.maxStage++;
   if (s.stage + 1 > s.maxStage) return;
   s.stage++; s.kills = 0;
-  s.maxStageEver = Math.max(s.maxStageEver || 1, s.stage);
+  if (s.stage > s.maxStageEver) {
+    s.maxStageEver = s.stage;
+    for (const d of SKILLS) if (d.unlock === s.stage && heroActive(s, d.who)) ev.push({ t: 'skillUnlock', id: d.id });
+  }
   if (s.stage === 6) queueStory(s, 'orrin');
   if (fromBoss) s.autoAdvance = true;
   ev.push({ t: 'stage', stage: s.stage });
@@ -285,17 +402,20 @@ function partyFalls(s, ev) {
   s.lastFallBoss = !!(s.enemy && s.enemy.boss);
   s.autoAdvance = false;
   s.stage = Math.max(1, s.stage - 1); s.kills = 0;
-  s.enemy = null; s.recover = T.recoverTime; s.hp = 0;
+  s.enemy = null; s.recover = T.recoverTime;
+  for (const h of HERO_IDS) { s.heroes[h].hp = 0; s.heroes[h].down = 0; }
+  for (const k in s.buff) s.buff[k] = 0;
   ev.push({ t: 'fall' });
 }
 
+export const tapAllowed = s => s.settings.tapping !== false && s.stage <= T.tapUntilStage;
 export function tap(s, ev) {
-  if (!s.enemy || s.enemy.hp <= 0 || s.recover > 0) return false;
-  const crit = rng(s) < critChance(s);
-  const dmg = tapDmg(s) * (crit ? T.critMult : 1);
+  if (!tapAllowed(s) || !s.enemy || s.enemy.hp <= 0 || s.recover > 0) return false;
+  const crit = rng(s) < critChance(s, 'sable');
+  const dmg = tapDmg(s) * (crit ? critMult(s, 'sable') : 1) * dmgTakenMult(s);
   s.stats.taps++;
   ev.push({ t: 'tap', dmg, crit });
-  damageEnemy(s, dmg, crit, 'tap', ev);
+  damageEnemy(s, dmg, ev);
   return true;
 }
 
@@ -304,113 +424,146 @@ export function challengeBoss(s) {
   if (s.kills >= T.killsPerStage && s.stage + 1 <= s.maxStage) { s.stage++; s.kills = 0; s.enemy = null; s.spawnIn = T.respawnDelay; }
 }
 
+function heroSwing(s, h, ev) {
+  const crit = rng(s) < critChance(s, h);
+  let dmg = heroDps(s, h) * T.swing[h] * (crit ? critMult(s, h) : 1) * dmgTakenMult(s);
+  if (h === 'orrin' && s.buff.bloodlet > 0) dmg *= 2 + 0.5 * sk(s, 'bloodlet');
+  ev.push({ t: 'swing', who: h, dmg, crit });
+  damageEnemy(s, dmg, ev);
+  if (h === 'sable' && s.enemy && rng(s) < 0.06 * sk(s, 'fangs')) {
+    ev.push({ t: 'swing', who: h, dmg, crit, twin: true });
+    damageEnemy(s, dmg, ev);
+  }
+}
+
 // One fixed logic step. dt is seconds, normally 1/20.
 export function tick(s, dt, ev) {
   s.stats.playTime += dt;
   for (const k in s.cd) if (s.cd[k] > 0) s.cd[k] = Math.max(0, s.cd[k] - dt);
-  if (s.veilLeft > 0) s.veilLeft = Math.max(0, s.veilLeft - dt);
-  const mhp = maxHp(s);
+  for (const k in s.buff) if (s.buff[k] > 0) s.buff[k] = Math.max(0, s.buff[k] - dt);
+  const act = HERO_IDS.filter(h => heroActive(s, h));
+  s.mana = Math.min(maxMana(s), s.mana + maxMana(s) * T.manaRegenPct * (1 + perk(s, 'font')) * dt);
 
   if (s.recover > 0) {
     s.recover -= dt;
-    s.hp = Math.min(mhp, s.hp + mhp * dt / T.recoverTime);
-    if (s.recover <= 0) { s.hp = mhp; s.recover = 0; }
+    for (const h of act) s.heroes[h].hp = Math.min(maxHp(s, h), s.heroes[h].hp + maxHp(s, h) * dt / T.recoverTime);
+    if (s.recover <= 0) { s.recover = 0; for (const h of act) s.heroes[h].hp = maxHp(s, h); }
     return;
   }
-  // regen
-  if (s.hp < mhp) {
-    const r = Math.min(mhp - s.hp, regenPerSec(s) * dt);
-    s.hp += r; if (s.perks.orrin) s.stats.healed += r * 0.5;
+  // regen and revives
+  for (const h of act) {
+    const st = s.heroes[h], m = maxHp(s, h);
+    if (st.down > 0) {
+      st.down -= dt;
+      if (st.down <= 0) { st.down = 0; st.hp = m * 0.3; ev.push({ t: 'revive', who: h }); }
+      continue;
+    }
+    if (st.hp < m) { const r = Math.min(m - st.hp, regenPerSec(s, h) * dt); st.hp += r; if (s.orrin) s.stats.healed += r * 0.3; }
+    if (st.hp > m) st.hp = m;
   }
-  if (s.hp > mhp) s.hp = mhp;
+  const hpFrac = partyHp(s) / partyMaxHp(s);
 
-  // walk back to the boss when the party is strong enough
-  if (!s.autoAdvance && s.autoChallenge && s.kills >= T.killsPerStage && isBoss(s.stage + 1) && s.stage + 1 <= s.maxStage) {
-    if (s.hp >= maxHp(s) * 0.95 && readiness(s, s.stage + 1).verdict === 'likely') challengeBoss(s);
-  } else if (!s.autoAdvance && s.autoChallenge && s.kills >= T.killsPerStage && !isBoss(s.stage + 1) && s.stage + 1 <= s.maxStage && !s.lastFallBoss) {
-    if (s.hp >= maxHp(s) * 0.95 && readiness(s, s.stage + 1).verdict === 'likely') challengeBoss(s);
+  // walk back to the boss (or the next stage) once the party is strong enough
+  if (!s.autoAdvance && s.autoChallenge && s.kills >= T.killsPerStage && s.stage + 1 <= s.maxStage && (isBoss(s.stage + 1) || !s.lastFallBoss)) {
+    if (hpFrac >= 0.95 && readiness(s, s.stage + 1).verdict === 'likely') challengeBoss(s);
   }
 
   if (!s.enemy) {
     // catch breath between fights instead of being worn down by a long string of enemies
-    if (s.hp < mhp * 0.5) s.resting = true;
-    if (s.resting) { if (s.hp >= mhp * 0.8) s.resting = false; else return; }
+    if (hpFrac < 0.5 || downed(s)) s.resting = true;
+    if (s.resting) {
+      if (s.autoOwned.salts && s.auto.salts && downed(s)) castSkill(s, 'salts', ev);
+      if (hpFrac >= 0.8 && !downed(s)) s.resting = false; else return;
+    }
     s.spawnIn -= dt;
     if (s.spawnIn <= 0) spawnEnemy(s, ev);
     return;
   }
 
   // auto-cast skills
-  if (s.auto.shadowstep && skillReady(s, 'shadowstep')) castSkill(s, 'shadowstep', ev);
+  const boss = s.enemy.boss;
+  const auto = (id, cond = true) => { if (s.enemy && s.autoOwned[id] && s.auto[id] && cond && skillReady(s, id)) castSkill(s, id, ev); };
+  // defence first, then attacks; attacks keep a mana reserve for healing when healing is on auto
+  auto('salts', !!downed(s));
+  auto('mend', hpFrac < 0.55);
+  auto('veil', s.buff.veil <= 0 && s.buff.sanctuary <= 0 && (hpFrac < 0.45 || (boss && hpFrac < 0.8)));
+  auto('sanctuary', s.buff.veil <= 0 && s.buff.sanctuary <= 0 && (hpFrac < 0.6 || boss));
+  const guards = ['mend', 'salts', 'veil', 'sanctuary'].some(id => s.autoOwned[id] && s.auto[id] && sk(s, id) > 0);
+  const spare = id => !guards || s.mana - manaCost(s, id) >= maxMana(s) * 0.3;
+  const big = boss || s.enemy.hp > s.enemy.maxHp * 0.6;
+  for (const id of ['mark', 'flurry', 'bloodlet']) auto(id, big && spare(id));
+  auto('blossom', boss && spare('blossom'));
+  auto('shadowstep', spare('shadowstep'));
+  auto('volley', spare('volley'));
+  auto('windfall', s.windfall <= 0 && spare('windfall'));
+  auto('fence', s.buff.fence <= 0 && spare('fence'));
+  auto('count', spare('count'));
   if (!s.enemy) return;
-  if (s.auto.mend && skillReady(s, 'mend') && s.hp < mhp * 0.5) castSkill(s, 'mend', ev);
-  if (s.auto.veil && skillReady(s, 'veil') && s.veilLeft <= 0 && (s.hp < mhp * 0.45 || (s.enemy.boss && s.hp < mhp * 0.8))) castSkill(s, 'veil', ev);
 
   // party swings
-  s.swing.sable -= dt;
-  while (s.swing.sable <= 0 && s.enemy) {
-    s.swing.sable += T.sableSwing;
-    const crit = rng(s) < critChance(s);
-    const dmg = sableDps(s) * T.sableSwing * (crit ? T.critMult : 1);
-    ev.push({ t: 'swing', who: 'sable', dmg, crit });
-    damageEnemy(s, dmg, crit, 'sable', ev);
-  }
-  if (s.perks.orrin && s.up.cudgel > 0 && s.enemy) {
-    s.swing.orrin -= dt;
-    while (s.swing.orrin <= 0 && s.enemy) {
-      s.swing.orrin += T.orrinSwing;
-      const crit = rng(s) < critChance(s);
-      const dmg = orrinDps(s) * T.orrinSwing * (crit ? T.critMult : 1);
-      ev.push({ t: 'swing', who: 'orrin', dmg, crit });
-      damageEnemy(s, dmg, crit, 'orrin', ev);
-    }
+  for (const h of act) {
+    if (s.heroes[h].down > 0) continue;
+    const spd = h === 'sable' && s.buff.flurry > 0 ? T.swing[h] / 2 : T.swing[h];
+    s.swing[h] -= dt;
+    while (s.swing[h] <= 0 && s.enemy) { s.swing[h] += spd; heroSwing(s, h, ev); }
   }
   if (!s.enemy) return;
 
-  // enemy swings
+  // the enemy swings at a random standing hero
   s.swing.enemy -= dt;
   while (s.swing.enemy <= 0 && s.enemy) {
-    const boss = s.enemy.boss;
     s.swing.enemy += boss ? T.bossSwing : T.enemySwing;
-    const dmg = boss ? bossHit(s.stage) : enemyHit(s.stage);
-    if (s.veilLeft > 0) { ev.push({ t: 'enemyHit', dmg: 0, blocked: true }); continue; }
-    s.hp -= dmg;
-    ev.push({ t: 'enemyHit', dmg, blocked: false });
-    if (s.hp <= 0) { partyFalls(s, ev); break; }
+    const up = act.filter(h => s.heroes[h].down <= 0);
+    if (!up.length) break;
+    const h = up[Math.floor(rng(s) * up.length)];
+    if (s.buff.veil > 0 || (h === 'sable' && rng(s) < 0.04 * sk(s, 'ghost'))) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true }); continue; }
+    const dmg = (boss ? bossHit(s.stage) : enemyHit(s.stage)) * (1 - resist(s, h)) * incomingMult(s);
+    s.heroes[h].hp -= dmg;
+    ev.push({ t: 'enemyHit', who: h, dmg, blocked: false });
+    if (s.heroes[h].hp <= 0) {
+      if (boss && sk(s, 'miracle') && !s.miracleUsed) {
+        s.miracleUsed = true; s.heroes[h].hp = maxHp(s, h) * (0.1 + 0.1 * sk(s, 'miracle'));
+        ev.push({ t: 'miracle', who: h }); continue;
+      }
+      s.heroes[h].hp = 0; s.heroes[h].down = Math.max(2, T.reviveTime - 1.5 * sk(s, 'bonesetter'));
+      ev.push({ t: 'down', who: h });
+      if (act.every(x => s.heroes[x].down > 0)) { partyFalls(s, ev); break; }
+    }
   }
 }
 
 // Deeds are checked about once a second.
+const deedVal = s => ({ bladeLvl: s.up.sable.dmg, vows: s.vows });
 export function checkDeeds(s, ev) {
-  const val = { bladeLvl: s.up.blade, vows: s.vows };
+  const val = deedVal(s);
   for (const d of DEEDS) {
     if (s.deeds[d.id]) continue;
     const v = val[d.stat] ?? s.stats[d.stat] ?? 0;
-    if (v >= d.goal) { s.deeds[d.id] = true; ev.push({ t: 'deed', id: d.id }); }
+    if (v >= d.goal) { scaleHp(s, () => { s.deeds[d.id] = true; }); ev.push({ t: 'deed', id: d.id }); }
   }
 }
-export function deedProgress(s, d) {
-  const val = { bladeLvl: s.up.blade, vows: s.vows };
-  return Math.min(1, (val[d.stat] ?? s.stats[d.stat] ?? 0) / d.goal);
-}
+export function deedProgress(s, d) { return Math.min(1, (deedVal(s)[d.stat] ?? s.stats[d.stat] ?? 0) / d.goal); }
 
 // ---------- vow (prestige) ----------
 export const vowUnlocked = s => !!s.bossesBeaten[T.vowUnlockBoss];
 export function embersFor(s) {
   const m = s.maxStage;
-  return m <= 12 ? 0 : Math.floor(Math.pow(m - 12, T.emberPow) * T.emberScale);
+  return m <= 12 ? 0 : Math.floor(Math.pow(m - 12, T.emberPow) * T.emberScale * (1 + 0.1 * sk(s, 'scholar')));
 }
+export function sigilsFor(s) { return embersFor(s) > 0 ? Math.max(1, Math.floor(s.maxStage / T.sigilEvery)) : 0; }
 export function takeVow(s) {
-  if (!vowUnlocked(s)) return 0;
-  const gain = embersFor(s);
-  if (gain <= 0) return 0;
-  s.embers += gain; s.vows++;
+  if (!vowUnlocked(s)) return null;
+  const gain = embersFor(s), sig = sigilsFor(s);
+  if (gain <= 0) return null;
+  s.embers += gain; s.sigils += sig; s.vows++;
   s.stage = 1; s.maxStage = 1; s.kills = 0; s.gold = 0;
-  s.up = { blade: 1, strike: 0, vit: 0, cudgel: 0, salve: 0 };
-  s.enemy = null; s.spawnIn = 0.8; s.autoAdvance = true; s.lastFallBoss = false;
-  s.hp = maxHp(s); s.recover = 0;
+  s.up = freshUps();
+  s.enemy = null; s.spawnIn = 0.8; s.autoAdvance = true; s.lastFallBoss = false; s.resting = false;
+  for (const h of HERO_IDS) { s.heroes[h].hp = maxHp(s, h); s.heroes[h].down = 0; }
+  s.recover = 0;
   for (const k in s.cd) s.cd[k] = 0;
-  return gain;
+  for (const k in s.buff) s.buff[k] = 0;
+  return { embers: gain, sigils: sig };
 }
 
 // ---------- offline catch-up ----------
@@ -418,21 +571,19 @@ export function takeVow(s) {
 // last hour's earning rate. No cap that punishes you for being away.
 export function catchUp(s, seconds) {
   seconds = Math.min(seconds, T.offlineMaxSeconds);
-  const res = { seconds, gold: 0, xp: 0, kills: 0, levels: 0, stageFrom: s.stage, stageTo: s.stage, sigils: 0, falls: 0 };
+  const res = { seconds, gold: 0, xp: 0, kills: 0, levels: 0, stageFrom: s.stage, stageTo: s.stage, falls: 0 };
   if (seconds < 5) return res;
-  const g0 = s.gold, k0 = s.stats.kills, l0 = s.level, sig0 = s.sigils, f0 = s.stats.falls;
+  const g0 = s.gold, k0 = s.stats.kills, l0 = s.level, f0 = s.stats.falls;
   const exact = Math.min(seconds, T.offlineExactSeconds);
   const dt = 0.25, ev = [];
-  let t = 0, lastHourGold = 0, lastHourKills = 0, lastHourXp = 0;
   const hourStart = Math.max(0, exact - 3600);
-  let gMark = null, kMark = null, xpMark = null;
-  let xpTotal = 0;
+  let t = 0, gMark = null, kMark = null, xpMark = null, xpTotal = 0, nextDeed = 0;
   while (t < exact) {
     if (gMark === null && t >= hourStart) { gMark = s.stats.goldEarned; kMark = s.stats.kills; xpMark = xpTotal; }
     tick(s, dt, ev);
     for (const e of ev) if (e.t === 'kill') xpTotal += e.xp;
     ev.length = 0;
-    if (Math.floor(t) % 30 === 0) checkDeeds(s, ev);
+    if (t >= nextDeed) { checkDeeds(s, ev); ev.length = 0; nextDeed += 30; }
     t += dt;
   }
   const span = exact - hourStart;
@@ -446,8 +597,7 @@ export function catchUp(s, seconds) {
   }
   s.stats.awayReturns++;
   res.gold = s.gold - g0; res.kills = s.stats.kills - k0; res.levels = s.level - l0; res.xp = xpTotal;
-  res.stageTo = s.stage; res.sigils = s.sigils - sig0; res.falls = s.stats.falls - f0;
-  s.skillPoints = s.skillPoints; // levels already granted points
+  res.stageTo = s.stage; res.falls = s.stats.falls - f0;
   return res;
 }
 
@@ -455,24 +605,23 @@ export function catchUp(s, seconds) {
 export function nextGoal(s) {
   if (s.recover > 0) return { text: 'The party is back on its feet in a moment…', kind: 'info' };
   if (s.resting && !s.enemy) return { text: 'Catching breath before the next fight…', kind: 'info' };
-  if (s.sigils > 0 && !s.perks.orrin && canSpendSigil(s, 'orrin')) return { text: 'Spend your Sigil to free Brother Orrin (Party tab).', kind: 'act', tab: 'party' };
   if (s.skillPoints > 0 && SKILLS.some(d => canLearn(s, d.id))) return { text: `You have ${s.skillPoints} skill point${s.skillPoints > 1 ? 's' : ''} to spend (Skills tab).`, kind: 'act', tab: 'skills' };
-  if (s.sigils > 0) return { text: 'You have an unspent Sigil (Party tab).', kind: 'act', tab: 'party' };
+  if (SIGIL_USES.some(u => canSpendSigil(s, u.id))) return { text: 'You have Sigils to spend (Party tab).', kind: 'act', tab: 'party' };
   const nb = Math.ceil((s.stage + (isBoss(s.stage) ? 0 : 1)) / T.bossEvery) * T.bossEvery;
   const target = isBoss(s.stage) && s.enemy && s.enemy.boss ? s.stage : nb;
-  const r = readiness(s, target);
   const name = bossOf(target).name;
-  if (!s.autoAdvance && !isBoss(s.stage + 1) && s.stage + 1 <= s.maxStage && s.lastFallBoss === false) {
+  if (!s.autoAdvance && !isBoss(s.stage + 1) && s.stage + 1 <= s.maxStage && !s.lastFallBoss) {
     const rn = readiness(s, s.stage + 1);
     return { text: `Farming stage ${s.stage}. Stage ${s.stage + 1} looks ${verdictText(rn.verdict)}.`, kind: rn.verdict };
   }
+  const r = readiness(s, target);
   if (!s.autoAdvance && isBoss(s.stage + 1)) {
-    const need = r.verdict === 'likely' ? '' : ` About ${fmtRatio(1.5 / Math.max(r.ratio, 0.01))}× stronger needed.`;
+    const need = r.verdict === 'likely' ? '' : ` About ${fmtRatio(Math.sqrt(1.5 / Math.max(r.ratio, 0.01)))}× stronger needed.`;
     return { text: `Farming. ${name} waits at stage ${s.stage + 1}: ${verdictText(r.verdict)}.${need}`, kind: r.verdict, boss: true };
   }
   if (target - s.stage > 2) return { text: `Next: ${name} at stage ${target}.` + (!vowUnlocked(s) && target === T.vowUnlockBoss ? ' Beat it to unlock the Vow of Ash.' : ''), kind: 'info', boss: true };
+  if (s.enemy && s.enemy.boss) return { text: `Fighting ${name}. The fight looks ${verdictText(r.verdict)}.` + (tapAllowed(s) ? ' Tap to help!' : ''), kind: r.verdict, boss: true };
   if (!vowUnlocked(s) && target === T.vowUnlockBoss) return { text: `Defeat ${name} (stage ${target}) to unlock the Vow of Ash.`, kind: r.verdict, boss: true };
-  if (s.enemy && s.enemy.boss) return { text: `Fighting ${name}. The fight looks ${verdictText(r.verdict)}. Tap to help!`, kind: r.verdict, boss: true };
   return { text: `Next: ${name} at stage ${target}. Fight looks ${verdictText(r.verdict)}.`, kind: r.verdict, boss: true };
 }
 const fmtRatio = x => x < 10 ? x.toFixed(1) : Math.round(x).toString();
