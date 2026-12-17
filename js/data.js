@@ -24,10 +24,11 @@ export const TUNE = {
   lastFrom: 100,               // and from Highspire on, gentler again
   enemyHpGrowthLate: 1.30,
   enemyHitGrowthLate: 1.30,
-  enemyHpGrowthLast: 1.278,
+  enemyHpGrowthLast: 1.24,
   goldGrowthLate: 1.30,
   xpGrowthLate: 1.2,
-  bossHpMult: 90,
+  bossHpMult: 75,
+  bossTimeLimit: 60,           // seconds to beat a boss; running out counts as a fall
   enemyHitBase: 3,
   enemyHitGrowth: 1.3,
   bossHitMult: 9,
@@ -85,12 +86,17 @@ export const UPGRADES = [
   { id: 'dmg', name: 'Damage', desc: 'Harder hits. Every 25 levels the bonus jumps.', baseCost: 6, growth: 1.075, start: 1 },
   { id: 'hp', name: 'Health', desc: 'More health for this hero.', baseCost: 12, growth: 1.11 },
   { id: 'rgn', name: 'Regen', desc: 'Heals faster: +0.05% of health per second each level, up to +3%.', baseCost: 15, growth: 1.16, max: 60 },
-  { id: 'cc', name: 'Crit Chance', desc: '+1% chance to crit, up to 60%.', baseCost: 40, growth: 1.22, max: 55 },
-  { id: 'cd', name: 'Crit Damage', desc: '+5% crit damage, from 130% up to 300%.', baseCost: 30, growth: 1.18, max: 34 },
-  { id: 'res', name: 'Resilience', desc: 'Shrugs off part of every blow, up to 50%.', baseCost: 25, growth: 1.14, max: 30 },
-  // Block opens once Resilience is maxed: a chance to stop a blow completely.
+  { id: 'cc', name: 'Crit Chance', desc: '+1% chance to crit, up to 60%.', baseCost: 40, growth: 1.22, max: 55, fromStage: 50 },
+  // Hidden until Crit Chance is maxed: a crit can become a Killing Blow that hits twice as hard.
+  { id: 'kb', name: 'Killing Blow', desc: 'A crit has a chance to become a Killing Blow: twice the crit damage.', baseCost: 600, growth: 1.24, max: 25, needs: 'cc' },
+  { id: 'cd', name: 'Crit Damage', desc: '+5% crit damage, from 130% up to 300%.', baseCost: 30, growth: 1.18, max: 34, fromStage: 50 },
+  // Hidden until Crit Damage is maxed: each crit Sunders the enemy so every hero hits it harder (10 stacks, reset per enemy).
+  { id: 'sun', name: 'Sunder', desc: 'Each crit cracks the enemy\'s guard: it takes more damage from the whole party, stacking 10 times.', baseCost: 500, growth: 1.24, max: 25, needs: 'cd' },
+  { id: 'res', name: 'Resilience', desc: 'Shrugs off part of every blow, up to 50%.', baseCost: 25, growth: 1.14, max: 30, fromStage: 50 },
+  // Hidden until Resilience is maxed: a chance to stop a blow completely.
   { id: 'blk', name: 'Block', desc: 'Chance to block a blow completely, up to 30%.', baseCost: 400, growth: 1.22, max: 30, needs: 'res' },
 ];
+// fromStage: the upgrade opens once you have reached that stage (ever). Before that only Damage, Health and Regen.
 export const MILESTONE_EVERY = 25;
 
 // Ten skills per hero, unlocked evenly over the 200 stages (every 20 stages each hero learns a new one).
@@ -240,6 +246,7 @@ export const TIPS = [
   'On stages 1 to 10, hold your thumb on the enemy to help strike.',
   'Stuck at a boss? Step back a stage and farm: levels make both heroes stronger.',
   'You lose nothing when the party falls: you step back a stage and keep your loot.',
+  'Every boss must fall within 60 seconds. Too slow? Farm a little and come back stronger.',
   'Close the app any time. The fight goes on while you are away.',
   'Each Vow pays Sigils. Spend them in the Party tab.',
   'Back up your save in Camp now and then. One tap.',

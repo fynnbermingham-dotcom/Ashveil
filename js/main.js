@@ -84,7 +84,7 @@ function handle(ev) {
       case 'skillUnlock': game.ui.toast('New skill unlocked: ' + (SKILL_NAMES[e.id] || e.id)); break;
       case 'down': A.play('hurt', true); break;
       case 'deed': A.play('deed'); game.ui.toast('Deed done: ' + (DEED_NAMES[e.id] || e.id)); break;
-      case 'fall': A.play('fall'); game.ui.toast(`The party fell back to stage ${s.stage}. Nothing is lost.`, true); break;
+      case 'fall': A.play('fall'); game.ui.toast(e.timeout ? `Out of time! The boss holds. Back to stage ${s.stage}, nothing is lost.` : `The party fell back to stage ${s.stage}. Nothing is lost.`, true); break;
     }
   }
 }
