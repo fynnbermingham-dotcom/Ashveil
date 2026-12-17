@@ -431,7 +431,9 @@ function killEnemy(s, ev) {
         ev.push({ t: 'chapter', n: ch.n });
       }
     }
-    advance(s, ev, true);
+    // farming: stay on a beaten boss and fight it again; pushing moves on
+    if (s.autoAdvance) advance(s, ev, true);
+    else if (s.stage === s.maxStage) s.maxStage++;
   } else {
     s.kills++;
     if (s.kills >= T.killsPerStage) {
@@ -684,6 +686,7 @@ export function nextGoal(s) {
   const nb = Math.ceil((s.stage + (isBoss(s.stage) ? 0 : 1)) / T.bossEvery) * T.bossEvery;
   const target = isBoss(s.stage) && s.enemy && s.enemy.boss ? s.stage : nb;
   const name = bossOf(target).name;
+  if (!s.autoAdvance && isBoss(s.stage) && s.bossesBeaten[s.stage]) return { text: `Farming ${bossOf(s.stage).name} at stage ${s.stage}. Tap Farming to push on.`, kind: 'info', boss: true };
   if (!s.autoAdvance && !isBoss(s.stage + 1) && s.stage + 1 <= s.maxStage && !s.lastFallBoss) {
     const rn = readiness(s, s.stage + 1);
     return { text: `Farming stage ${s.stage}. Stage ${s.stage + 1} looks ${verdictText(rn.verdict)}.`, kind: rn.verdict };
