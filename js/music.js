@@ -84,7 +84,8 @@ export function createMusic() {
       if (want === playing) return;
       // leaving a boss fight: let the boss music breathe a little before the chapter returns
       const held = performance.now() - since;
-      if (playing && (playing === 'boss' || playing.startsWith('rec:')) && want !== 'camp' && held < 12000 && want) return;
+      const fight = n => n === 'boss' || (n && n.startsWith('rec:'));
+      if (fight(playing) && want && !fight(want) && want !== 'camp' && held < 12000) return;
       go(want);
     },
     setHidden(h) { hidden = h; if (rec) rec.pause(h); },
