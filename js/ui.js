@@ -7,6 +7,7 @@ import { paintIcons } from './icons.js';
 import { exportCode, importCode, wipe } from './save.js';
 import { sprite } from './art.js';
 import * as A from './audio.js';
+import { CREDITS } from './music.js';
 
 const $ = id => document.getElementById(id);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -403,7 +404,9 @@ export class UI {
   build_settings() {
     const el = h(`<div>
       <div class="ph"><h2>Camp</h2><small class="saved"></small></div>
-      <div class="toggle" data-k="sound"><div>Sound</div><button class="sw"></button></div>
+      <div class="toggle" data-k="sound"><div>Sound<small>Switch off to silence music and effects.</small></div><button class="sw"></button></div>
+      <label class="slider"><span>Music</span><input type="range" min="0" max="100" step="5" data-k="music"><b></b></label>
+      <label class="slider"><span>Effects</span><input type="range" min="0" max="100" step="5" data-k="sfx"><b></b></label>
       <div class="toggle" data-k="shake"><div>Screen shake</div><button class="sw"></button></div>
       <div class="toggle" data-k="tapping"><div>Tapping<small>Tap the fight to help strike, on stages 1 to ${T.tapUntilStage} only. Switch off to hide it.</small></div><button class="sw"></button></div>
       <div class="toggle" data-k="holdTap"><div>Hold to keep striking<small>Keep your thumb on the fight to strike ${T.holdTapRate} times a second.</small></div><button class="sw"></button></div>
@@ -417,13 +420,18 @@ export class UI {
       </div>
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
-      <p class="note">Ashveil 1.4 · an original game made for henk.</p>
+      <div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>
+      <p class="note">Ashveil 1.5 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
       if (k === 'autoChallenge') st.autoChallenge = !st.autoChallenge; else st.settings[k] = !st.settings[k];
       this.g.applySettings(); A.play('ui'); this.update(true);
     }));
+    el.querySelectorAll('.slider input').forEach(r => r.addEventListener('input', () => {
+      this.s.settings[r.dataset.k] = +r.value; this.g.applySettings(); r.nextElementSibling.textContent = r.value;
+    }));
+    el.querySelectorAll('.slider input').forEach(r => r.addEventListener('change', () => A.play('ui')));
     const msg = el.querySelector('.msg'), box = el.querySelector('#codeBox');
     el.querySelector('#copyCode').addEventListener('click', async () => {
       const code = exportCode(this.s); box.value = code;
@@ -445,6 +453,7 @@ export class UI {
     const update = () => {
       const st = this.s;
       el.querySelectorAll('.toggle').forEach(t => { const k = t.dataset.k; setCls(t.querySelector('.sw'), 'on', k === 'autoChallenge' ? st.autoChallenge : st.settings[k]); });
+      el.querySelectorAll('.slider input').forEach(r => { if (document.activeElement !== r && +r.value !== st.settings[r.dataset.k]) { r.value = st.settings[r.dataset.k]; r.nextElementSibling.textContent = r.value; } });
       setText(el.querySelector('.saved'), 'saved ' + fmtTime(Math.max(0, (Date.now() - st.savedAt) / 1000)) + ' ago');
     };
     return { el, update };
