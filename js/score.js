@@ -30,7 +30,7 @@ export const TRACKS = {
     B: [[4, o, o, 5, 4, o, 3, o], [5, o, o, 6, 5, o, 4, 3], [4, o, 3, o, 2, o, 1, o], [1, o, o, 0, 0, o, _, _]],
   },
   highspire: { // cathedral city: processional drums, choir and bells
-    root: 55, scale: 'aeolian', bpm: 128, prog: [0, 5, 3, 4], lead: 'choir', drone: [0, 7, 12], cut: 600, bell: true, choirPad: true,
+    root: 55, scale: 'aeolian', bpm: 128, prog: [0, 5, 3, 4], lead: 'cowbell', drone: [0, 7, 12], cut: 600, bell: true, choirPad: true,
     kick: 'x.......x.x.....', snare: '........x.......', hat: 'x.x.x.x.x.x.xxxx', bass: 'x.......x.x...x.',
     A: [[4, o, o, o, 3, o, 2, o], [2, o, o, o, 0, o, 2, o], [3, o, 4, o, 5, o, 3, o], [4, o, o, o, o, o, _, _]],
     B: [[7, o, o, o, 6, o, 5, o], [7, o, o, o, 4, o, 5, o], [5, o, 4, o, 3, o, 5, o], [4, o, o, o, 1, o, _, _]],
@@ -71,12 +71,19 @@ const FORM = [['intro', 4], ['groove', 4], ['A', 4], ['A2', 4], ['B', 4], ['A', 
 const FIGHT_FORM = [['groove', 2], ['A', 4], ['A2', 4], ['B', 4], ['A', 4], ['groove', 2], ['B', 4], ['A2', 4]];
 
 export function startScore(ctx, dest) {
-  const out = ctx.createDynamicsCompressor(); out.threshold.value = -10; out.knee.value = 6; out.ratio.value = 8; out.attack.value = 0.003; out.release.value = 0.2; out.connect(dest);
+  const out = ctx.createDynamicsCompressor(); out.threshold.value = -10; out.knee.value = 6; out.ratio.value = 8; out.attack.value = 0.003; out.release.value = 0.2;
+  const trim = ctx.createGain(); trim.gain.value = 0.55; out.connect(trim).connect(dest);
   const rnd = (a, b) => a + Math.random() * (b - a);
   // shared reverb from a generated impulse
-  const verb = ctx.createConvolver(), len = ctx.sampleRate * 3.5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-  verb.buffer = ir; const verbOut = ctx.createGain(); verbOut.gain.value = 0.5; verb.connect(verbOut).connect(out);
+  // Big dark hall: 5 s tail, 30 ms pre-delay, highs rolled off, the washed-out phonk space.
+  const verbIn = ctx.createDelay(0.1), verb = ctx.createConvolver(), len = ctx.sampleRate * 5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4); }
+  verb.buffer = ir; verbIn.delayTime.value = 0.03;
+  const verbTone = ctx.createBiquadFilter(); verbTone.type = 'lowpass'; verbTone.frequency.value = 3800;
+  const verbOut = ctx.createGain(); verbOut.gain.value = 0.7; verbIn.connect(verbIn).connect(verbTone).connect(verbOut).connect(out);
+  const echo = ctx.createDelay(1), echoFb = ctx.createGain(), echoTone = ctx.createBiquadFilter(), echoOut = ctx.createGain();
+  echoFb.gain.value = 0.38; echoTone.type = 'lowpass'; echoTone.frequency.value = 2500; echoOut.gain.value = 0.5;
+  echo.connect(echoTone).connect(echoFb).connect(echo); echoTone.connect(echoOut); echoOut.connect(out); echoOut.connect(verbIn);
   // brown noise for wind and sea, white noise for drums
   const sr = ctx.sampleRate, brown = ctx.createBuffer(1, sr * 3, sr), white = ctx.createBuffer(1, sr, sr);
   let last = 0; const bd = brown.getChannelData(0), wd = white.getChannelData(0);
@@ -87,17 +94,19 @@ export function startScore(ctx, dest) {
   const drive = ctx.createWaveShaper(), curve = new Float32Array(1024);
   for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(3.2 * x); }
   drive.curve = curve; drive.oversample = '2x';
-  const lowOut = ctx.createGain(); lowOut.gain.value = 0.2; drive.connect(lowOut).connect(out);
+  const lowOut = ctx.createGain(); lowOut.gain.value = 0.26; drive.connect(lowOut).connect(out);
+  const lowVerb = ctx.createGain(); lowVerb.gain.value = 0.16; lowOut.connect(lowVerb).connect(verbIn);
+  const bellCurve = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 255.5 - 1; bellCurve[i] = Math.tanh(2 * x); }
   let cur = null, timer = null;
 
   // ---------- the bed: drone, wind or sea, choir pad ----------
   function build(def, name) {
     const t = ctx.currentTime, bus = ctx.createGain(), nodes = [];
     bus.gain.setValueAtTime(0.0001, t); bus.gain.exponentialRampToValueAtTime(1, t + 3);
-    bus.connect(out); const send = ctx.createGain(); send.gain.value = 0.45; bus.connect(send).connect(verb);
+    bus.connect(out); const send = ctx.createGain(); send.gain.value = 0.3; bus.connect(send).connect(verbIn);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = def.cut; lp.Q.value = 0.7;
     nodes.push(lfo(lp.frequency, rnd(0.03, 0.07), def.cut * 0.35, t));
-    const dg = ctx.createGain(); dg.gain.value = 0.045; lp.connect(dg).connect(bus);
+    const dg = ctx.createGain(); dg.gain.value = 0.018; lp.connect(dg).connect(bus);
     def.drone.forEach(iv => [-7, 6].forEach(cents => {
       const v = ctx.createOscillator(); v.type = 'sawtooth'; v.frequency.value = N(def.root - 12 + iv); v.detune.value = cents;
       v.connect(lp); v.start(t); nodes.push(v);
@@ -111,13 +120,14 @@ export function startScore(ctx, dest) {
     }
     let pad = null;
     if (def.choirPad) { // three sawtooth voices through "ah" formants, follow the chords
-      const cg = ctx.createGain(); cg.gain.value = 0; cg.connect(bus); cg.connect(verb);
+      const cg = ctx.createGain(); cg.gain.value = 0; cg.connect(bus); cg.connect(verbIn);
       const mix = ctx.createGain(); mix.gain.value = 0.5;
       [[700, 6, 1], [1150, 8, 0.5], [2800, 10, 0.18]].forEach(([f, q, a]) => { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const g = ctx.createGain(); g.gain.value = a; mix.connect(b).connect(g).connect(cg); });
       const voices = [0, 1, 2].map(() => { const v = ctx.createOscillator(); v.type = 'sawtooth'; v.connect(mix); v.start(t); nodes.push(v, lfo(v.detune, rnd(4, 5.5), 9, t)); return v; });
       pad = { cg, voices };
     }
     const low = ctx.createGain(); low.gain.setValueAtTime(0.0001, t); low.gain.exponentialRampToValueAtTime(1, t + 3); low.connect(drive);
+    echo.delayTime.setTargetAtTime(Math.min(0.95, 60 / def.bpm * 0.75), t, 0.1);
     const form = def.fight ? FIGHT_FORM : FORM;
     return { def, name, bus, low, nodes, pad, form, sec: 0, secBar: 0, bar: 0, step: 0, next: t + 0.1, nextBell: t + rnd(4, 9), nextDrip: t + 1, nextFire: t, nextGull: t + rnd(8, 15) };
   }
@@ -131,10 +141,10 @@ export function startScore(ctx, dest) {
   }
   function snare(c, t, v = 1) {
     const n = src(white, t), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8;
-    env(g, t, 0.002, 0.22 * v, 0.22); n.connect(bp).connect(g).connect(c.bus); g.connect(verb); n.stop(t + 0.3);
+    env(g, t, 0.002, 0.22 * v, 0.22); n.connect(bp).connect(g).connect(c.bus); g.connect(verbIn); n.stop(t + 0.3);
     const b = ctx.createOscillator(), bg = ctx.createGain(); b.frequency.setValueAtTime(220, t); b.frequency.exponentialRampToValueAtTime(140, t + 0.08);
     env(bg, t, 0.002, 0.12 * v, 0.12); b.connect(bg).connect(c.bus); b.start(t); b.stop(t + 0.15);
-    [0, 0.012, 0.024].forEach(o2 => { const cn = src(white, t + o2), cb = ctx.createBiquadFilter(), cg = ctx.createGain(); cb.type = 'bandpass'; cb.frequency.value = 1200; cb.Q.value = 1.5; env(cg, t + o2, 0.001, 0.16 * v, 0.09); cn.connect(cb).connect(cg).connect(c.bus); cg.connect(verb); cn.stop(t + o2 + 0.12); });
+    [0, 0.012, 0.024].forEach(o2 => { const cn = src(white, t + o2), cb = ctx.createBiquadFilter(), cg = ctx.createGain(); cb.type = 'bandpass'; cb.frequency.value = 1200; cb.Q.value = 1.5; env(cg, t + o2, 0.001, 0.16 * v, 0.09); cn.connect(cb).connect(cg).connect(c.bus); cg.connect(verbIn); cn.stop(t + o2 + 0.12); });
   }
   function hat(c, t, v = 1) {
     const n = src(white, t), hp = ctx.createBiquadFilter(), g = ctx.createGain(); hp.type = 'highpass'; hp.frequency.value = 7000;
@@ -142,7 +152,7 @@ export function startScore(ctx, dest) {
   }
   function tom(c, t, v = 1) {
     const s = ctx.createOscillator(), g = ctx.createGain(); s.frequency.setValueAtTime(160, t); s.frequency.exponentialRampToValueAtTime(70, t + 0.25);
-    env(g, t, 0.003, 0.32 * v, 0.5); s.connect(g).connect(c.bus); g.connect(verb); s.start(t); s.stop(t + 0.55);
+    env(g, t, 0.003, 0.32 * v, 0.5); s.connect(g).connect(c.bus); g.connect(verbIn); s.start(t); s.stop(t + 0.55);
   }
   function bass(c, t, midi, d, glideTo) { // distorted 808: sine with a pitch punch, long tail, optional glide
     const s = ctx.createOscillator(), g = ctx.createGain(), f = N(midi);
@@ -154,7 +164,7 @@ export function startScore(ctx, dest) {
     s.connect(g).connect(ch); s.start(t); s.stop(t + d + 0.3);
   }
   function lead(c, t, midi, d, kind) {
-    const f = N(midi), g = ctx.createGain(), out2 = ctx.createGain(); out2.gain.value = c.def.soft ? 0.7 : 1; g.connect(out2).connect(c.bus); out2.connect(verb);
+    const f = N(midi), g = ctx.createGain(), out2 = ctx.createGain(); out2.gain.value = c.def.soft ? 0.7 : 1; g.connect(out2).connect(c.bus); out2.connect(verbIn);
     const vib = (osc, depth) => lfo(osc.detune, 5.2, depth, t + 0.15).stop(t + d + 0.3);
     if (kind === 'pluck' || kind === 'bone') { // lute or bone xylophone: quick decay
       const ring = kind === 'bone' ? 0.5 : Math.min(1.6, d + 0.6);
@@ -164,9 +174,12 @@ export function startScore(ctx, dest) {
       env(g, t, 0.004, 0.11, ring); return;
     }
     if (kind === 'cowbell') { // the phonk cowbell: two detuned squares through a bandpass, short ring
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = Math.min(3400, f * 3); bp.Q.value = 1.1; bp.connect(g);
-      [1, 1.48].forEach(r => { const s = ctx.createOscillator(); s.type = 'square'; s.frequency.value = f * 2 * r; s.connect(bp); s.start(t); s.stop(t + 0.5); });
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.002); g.gain.exponentialRampToValueAtTime(0.09, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.45, d + 0.15)); return;
+      let base = f; while (base < 440) base *= 2; while (base > 900) base /= 2;
+      const bp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.7; hp.type = 'highpass'; hp.frequency.value = 380;
+      const sh = ctx.createWaveShaper(); sh.curve = bellCurve; bp.connect(hp).connect(sh).connect(g);
+      [1, 1.48].forEach(r => { const s = ctx.createOscillator(); s.type = 'square'; s.frequency.value = base * r; s.connect(bp); s.start(t); s.stop(t + 0.6); });
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.001); g.gain.exponentialRampToValueAtTime(0.06, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      const wet = ctx.createGain(); wet.gain.value = 0.9; g.connect(wet).connect(echo); out2.gain.value *= 0.9; return;
     }
     if (kind === 'flute') {
       const s = ctx.createOscillator(); s.type = 'sine'; s.frequency.value = f; vib(s, 7); s.connect(g); s.start(t); s.stop(t + d + 0.3);
@@ -184,12 +197,12 @@ export function startScore(ctx, dest) {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pk, t + a); g.gain.setValueAtTime(pk, t + d * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.3);
   }
   function toll(c, t) { // distant church bell
-    const f = N(c.def.root), g = ctx.createGain(); g.connect(verb); g.connect(c.bus); env(g, t, 0.01, 0.04, 7);
+    const f = N(c.def.root), g = ctx.createGain(); g.connect(verbIn); g.connect(c.bus); env(g, t, 0.01, 0.04, 7);
     [[0.5, 0.6], [1, 1], [1.19, 0.5], [1.5, 0.4], [2, 0.5], [2.52, 0.25], [3, 0.15]].forEach(([r, a]) => { const s = ctx.createOscillator(), pg = ctx.createGain(); s.frequency.value = f * r; pg.gain.value = a; s.connect(pg).connect(g); s.start(t); s.stop(t + 7.2); });
   }
   function blip(c, t, f, d, peak, type = 'sine', slide = 0) {
     const s = ctx.createOscillator(), g = ctx.createGain(); s.type = type; s.frequency.setValueAtTime(f, t); if (slide) s.frequency.exponentialRampToValueAtTime(f * slide, t + d);
-    env(g, t, 0.005, peak, d); s.connect(g).connect(c.bus); g.connect(verb); s.start(t); s.stop(t + d + 0.05);
+    env(g, t, 0.005, peak, d); s.connect(g).connect(c.bus); g.connect(verbIn); s.start(t); s.stop(t + d + 0.05);
   }
 
   // ---------- sequencer ----------
@@ -213,7 +226,7 @@ export function startScore(ctx, dest) {
     }
     if (sec === 'intro' && s16 === 0 && barIn % 2 === 0) bass(c, t, sub(deg(d, chord)), spb * 24);
     // chord pad follows the progression
-    if (c.pad && s16 === 0) { [0, 2, 4].forEach((iv, k) => c.pad.voices[k].frequency.setTargetAtTime(N(deg(d, chord + iv)), t, 0.15)); c.pad.cg.gain.setTargetAtTime(sec === 'intro' ? 0.03 : 0.05, t, 1); }
+    if (c.pad && s16 === 0) { [0, 2, 4].forEach((iv, k) => c.pad.voices[k].frequency.setTargetAtTime(N(deg(d, chord + iv)), t, 0.15)); c.pad.cg.gain.setTargetAtTime(sec === 'intro' ? 0.02 : 0.03, t, 1); }
     // melody: eighth notes, on even 16ths
     if (s16 % 2 === 0 && (sec === 'A' || sec === 'A2' || sec === 'B' || (sec === 'break' && c.bar % 4 < 2))) {
       const line = sec === 'B' ? d.B : d.A, bar = line[barIn], i = s16 / 2, n = bar[i];
