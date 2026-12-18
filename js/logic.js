@@ -26,6 +26,7 @@ export function newState(now = Date.now()) {
     up: freshUps(),
     skills: Object.fromEntries(SKILLS.map(d => [d.id, 0])),
     auto: Object.fromEntries(SKILLS.filter(d => d.active).map(d => [d.id, true])), // switched on, but only works once bought
+    autoWhen: Object.fromEntries(SKILLS.filter(d => d.active).map(d => [d.id, 'smart'])), // activation requirement for auto-cast (AUTO_WHEN)
     cd: Object.fromEntries(SKILLS.filter(d => d.active).map(d => [d.id, 0])),
     buff: { veil: 0, mark: 0, flurry: 0, bloodlet: 0, sanctuary: 0, fence: 0 }, windfall: 0,
     miracleUsed: false, mana: T.manaBase, autoOwned: {},
@@ -270,6 +271,60 @@ export const manaCost = (s, id) => Math.round(maxMana(s) * (skillDef(id).mana ||
 export const autoCost = id => enemyGold(Math.max(3, skillDef(id).unlock)) * T.autoCostMult;
 export function canBuyAuto(s, id) { return skillDef(id).active && !s.autoOwned[id] && sk(s, id) > 0 && s.gold >= autoCost(id); }
 export function buyAuto(s, id) { if (!canBuyAuto(s, id)) return false; s.gold -= autoCost(id); s.autoOwned[id] = true; s.auto[id] = true; return true; }
+
+// ---------- auto-cast activation requirements ----------
+// Each auto-cast skill has a rule that must hold before it fires. 'smart' is the built-in rule
+// for that skill (the behaviour before 1.15); the others are the same for every skill.
+export const AUTO_WHEN = [
+  { id: 'smart', name: 'Smart (built-in)' },
+  { id: 'always', name: 'Whenever ready' },
+  { id: 'boss', name: 'Boss fights only' },
+  { id: 'tough', name: 'Bosses and tough foes' },
+  { id: 'hp75', name: 'Party health below 75%' },
+  { id: 'hp50', name: 'Party health below 50%' },
+  { id: 'hp30', name: 'Party health below 30%' },
+  { id: 'mana', name: 'Mana above 70%' },
+  { id: 'down', name: 'A hero is down' },
+];
+const GUARDS = ['mend', 'salts', 'veil', 'sanctuary'];
+const AUTO_ORDER = ['salts', 'mend', 'veil', 'sanctuary', 'mark', 'flurry', 'bloodlet', 'blossom', 'shadowstep', 'volley', 'windfall', 'fence', 'count'];
+export const autoOn = (s, id) => !!(s.autoOwned[id] && s.auto[id]);
+export const autoRule = (s, id) => (s.autoWhen && AUTO_WHEN.some(w => w.id === s.autoWhen[id])) ? s.autoWhen[id] : 'smart';
+export function setAutoWhen(s, id, when) {
+  if (!skillDef(id).active || !AUTO_WHEN.some(w => w.id === when)) return false;
+  (s.autoWhen ||= {})[id] = when; return true;
+}
+// True when skill id may auto-cast now. Hard limits always apply (Salts needs a fallen hero,
+// shields don't stack, attacks keep a mana reserve while a healing skill is on auto);
+// on top of that the skill's chosen requirement must hold.
+export function autoWants(s, id, hpFrac = partyHp(s) / partyMaxHp(s)) {
+  const boss = !!(s.enemy && s.enemy.boss);
+  const tough = boss || !!(s.enemy && s.enemy.hp > s.enemy.maxHp * 0.6);
+  const guard = GUARDS.includes(id);
+  if (id === 'salts' && !downed(s)) return false;
+  if ((id === 'veil' || id === 'sanctuary') && (s.buff.veil > 0 || s.buff.sanctuary > 0)) return false;
+  if (id === 'windfall' && s.windfall > 0) return false;
+  if (id === 'fence' && s.buff.fence > 0) return false;
+  if (!guard && GUARDS.some(g => autoOn(s, g) && sk(s, g) > 0) && s.mana - manaCost(s, id) < maxMana(s) * 0.3) return false;
+  switch (autoRule(s, id)) {
+    case 'always': return true;
+    case 'boss': return boss;
+    case 'tough': return tough;
+    case 'hp75': return hpFrac < 0.75;
+    case 'hp50': return hpFrac < 0.5;
+    case 'hp30': return hpFrac < 0.3;
+    case 'mana': return s.mana >= maxMana(s) * 0.7;
+    case 'down': return !!downed(s);
+  }
+  switch (id) { // smart
+    case 'mend': return hpFrac < 0.55;
+    case 'veil': return hpFrac < 0.45 || (boss && hpFrac < 0.8);
+    case 'sanctuary': return hpFrac < 0.6 || boss;
+    case 'mark': case 'flurry': case 'bloodlet': return tough;
+    case 'blossom': return boss;
+    default: return true;
+  }
+}
 export function skillReady(s, id) {
   const who = skillDef(id).who;
   return s.mana >= manaCost(s, id) && sk(s, id) > 0 && skillUnlocked(s, id) && s.cd[id] <= 0 && s.recover <= 0 && !(s.heroes[who].down > 0);
@@ -560,7 +615,7 @@ export function tick(s, dt, ev) {
     // catch breath between fights instead of being worn down by a long string of enemies
     if (hpFrac < 0.5 || downed(s)) s.resting = true;
     if (s.resting) {
-      if (s.autoOwned.salts && s.auto.salts && downed(s)) castSkill(s, 'salts', ev);
+      if (autoOn(s, 'salts') && autoWants(s, 'salts', hpFrac)) castSkill(s, 'salts', ev);
       if (hpFrac >= 0.8 && !downed(s)) s.resting = false; else return;
     }
     s.spawnIn -= dt;
@@ -575,23 +630,10 @@ export function tick(s, dt, ev) {
     if (s.bossClock <= 0) { s.stats.timeouts++; ev.push({ t: 'timeout' }); partyFalls(s, ev, true); return; }
   }
 
-  // auto-cast skills
-  const auto = (id, cond = true) => { if (s.enemy && s.autoOwned[id] && s.auto[id] && cond && skillReady(s, id)) castSkill(s, id, ev); };
+  // auto-cast skills: each one fires only when its activation requirement (picked per skill) holds
+  const auto = id => { if (s.enemy && autoOn(s, id) && autoWants(s, id, hpFrac) && skillReady(s, id)) castSkill(s, id, ev); };
   // defence first, then attacks; attacks keep a mana reserve for healing when healing is on auto
-  auto('salts', !!downed(s));
-  auto('mend', hpFrac < 0.55);
-  auto('veil', s.buff.veil <= 0 && s.buff.sanctuary <= 0 && (hpFrac < 0.45 || (boss && hpFrac < 0.8)));
-  auto('sanctuary', s.buff.veil <= 0 && s.buff.sanctuary <= 0 && (hpFrac < 0.6 || boss));
-  const guards = ['mend', 'salts', 'veil', 'sanctuary'].some(id => s.autoOwned[id] && s.auto[id] && sk(s, id) > 0);
-  const spare = id => !guards || s.mana - manaCost(s, id) >= maxMana(s) * 0.3;
-  const big = boss || s.enemy.hp > s.enemy.maxHp * 0.6;
-  for (const id of ['mark', 'flurry', 'bloodlet']) auto(id, big && spare(id));
-  auto('blossom', boss && spare('blossom'));
-  auto('shadowstep', spare('shadowstep'));
-  auto('volley', spare('volley'));
-  auto('windfall', s.windfall <= 0 && spare('windfall'));
-  auto('fence', s.buff.fence <= 0 && spare('fence'));
-  auto('count', spare('count'));
+  for (const id of AUTO_ORDER) auto(id);
   if (!s.enemy) return;
 
   // party swings

@@ -229,19 +229,20 @@ export class UI {
   // ---------- Skills: ten per hero ----------
   build_skills() {
     const el = h(`<div><div class="ph"><h2>Skills</h2><small class="pts"></small></div><div class="herobar"></div><div class="list"></div>
-      <p class="note">Every level gives a skill point. Rank 1 of a skill costs 1 point, rank 2 costs 2, and so on up to rank 5. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button). Tap a skill's name for every rank and its details.</p></div>`);
+      <p class="note">Every level gives a skill point. Rank 1 of a skill costs 1 point, rank 2 costs 2, and so on up to rank 5. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button). Pick under "Cast when" what must be true before it fires; Smart is each skill's own built-in rule. Tap a skill's name for every rank and its details.</p></div>`);
     const hs = heroSwitch(this, () => {}); el.querySelector('.herobar').appendChild(hs.el);
     const list = el.querySelector('.list');
     const rows = SKILLS.map(d => {
-      const r = h(`<div class="row skill" data-who="${d.who}"><div class="who ${d.who}"></div><div class="mid"><div class="t"><span>${d.name}</span><em></em></div><div class="d"></div>${d.active ? '<div class="toggle mini"><span class="al">Auto-cast</span><button class="sw"></button><button class="plain buyauto"></button></div>' : ''}</div><button class="buy pt"><small>LEARN</small><span></span></button></div>`);
-      const btn = r.querySelector('.buy'), sw = r.querySelector('.sw'), ba = r.querySelector('.buyauto');
+      const r = h(`<div class="row skill" data-who="${d.who}"><div class="who ${d.who}"></div><div class="mid"><div class="t"><span>${d.name}</span><em></em></div><div class="d"></div>${d.active ? '<div class="toggle mini"><span class="al">Auto-cast</span><button class="sw"></button><button class="plain buyauto"></button></div><label class="toggle mini when"><span class="al">Cast when</span><select>' + L.AUTO_WHEN.map(w => `<option value="${w.id}">${w.name}</option>`).join('') + '</select></label>' : ''}</div><button class="buy pt"><small>LEARN</small><span></span></button></div>`);
+      const btn = r.querySelector('.buy'), sw = r.querySelector('.sw'), ba = r.querySelector('.buyauto'), wh = r.querySelector('.when select');
+      if (wh) wh.addEventListener('change', () => { if (L.setAutoWhen(this.s, d.id, wh.value)) { A.play('ui'); this.update(true); } });
       btn.addEventListener('click', () => { if (L.learn(this.s, d.id)) { A.play('level'); this.update(true); } });
       if (ba) ba.addEventListener('click', () => { if (L.buyAuto(this.s, d.id)) { A.play('buy'); this.update(true); } });
       if (sw) sw.addEventListener('click', () => { this.s.auto[d.id] = !this.s.auto[d.id]; A.play('ui'); this.update(true); });
       r.querySelector('.t').addEventListener('click', () => { A.play('ui'); this.showSkillInfo(d.id); });
       r.querySelector('.d').addEventListener('click', () => { A.play('ui'); this.showSkillInfo(d.id); });
       list.appendChild(r);
-      return { d, r, lv: r.querySelector('.t em'), dd: r.querySelector('.d'), btn, sw, ba };
+      return { d, r, lv: r.querySelector('.t em'), dd: r.querySelector('.d'), btn, sw, ba, wh };
     });
     const update = () => {
       const s = this.s;
@@ -258,7 +259,7 @@ export class UI {
         else if (r === 0) desc = d.desc(1);
         else if (r < d.max) desc = d.desc(r) + ' Next rank: ' + d.desc(r + 1);
         else desc = d.desc(r);
-        if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.` + (CAST_NEEDS[d.id] !== 'nothing extra' ? ` Needs ${CAST_NEEDS[d.id]}.` : '') + ` Auto-cast: ${AUTO_WHEN[d.id]}.`;
+        if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.` + (CAST_NEEDS[d.id] !== 'nothing extra' ? ` Needs ${CAST_NEEDS[d.id]}.` : '') + ` Auto-cast: ${autoFires(s, d.id)}.`;
         setText(x.dd, desc);
         setText(x.btn.querySelector('small'), !open ? 'LOCKED' : r >= d.max ? 'MAX' : 'LEARN');
         { const c = L.nextSkillCost(s, d.id); setText(x.btn.querySelector('span'), r >= d.max ? '' : c + (c === 1 ? ' pt' : ' pts')); }
@@ -268,6 +269,8 @@ export class UI {
           setCls(x.sw.parentElement, 'hidden', r === 0);
           setCls(x.sw, 'hidden', !owned); setCls(x.ba, 'hidden', owned);
           setCls(x.sw, 'on', s.auto[d.id]);
+          setCls(x.wh.parentElement, 'hidden', r === 0 || !owned);
+          if (owned && x.wh.value !== L.autoRule(s, d.id)) x.wh.value = L.autoRule(s, d.id);
           if (!owned) { setText(x.ba, 'Buy auto-cast · ' + fmt(L.autoCost(d.id)) + ' gold'); setDis(x.ba, !L.canBuyAuto(s, d.id)); }
         }
       }
@@ -530,7 +533,7 @@ export class UI {
     reqs.push('at least rank 1');
     if (d.active) reqs.push(`${d.mana}% of max mana`, 'cooldown finished', `${HNAME[d.who]} standing`, 'party not recovering from a fall', CAST_NEEDS[id] === 'nothing extra' ? '' : CAST_NEEDS[id]);
     pairs.push(['Needs', reqs.filter(Boolean).join(', ')]);
-    if (d.active) pairs.push(['Auto-cast fires', 'during a fight, ' + AUTO_WHEN[id]]);
+    if (d.active) pairs.push(['Cast when', L.AUTO_WHEN.find(x => x.id === L.autoRule(s, id)).name], ['Auto-cast fires', 'during a fight, ' + autoFires(s, id)]);
     const notes = [];
     if (SKILL_HOW[id]) notes.push(SKILL_HOW[id]);
     if (d.active) notes.push('Mana refills ' + Math.round(T.manaRegenPct * 100) + '% of max every second.', RESERVE_NOTE);
@@ -604,7 +607,7 @@ const CAST_NEEDS = {
   bloodlet: 'an enemy in the fight', volley: 'an enemy in the fight', mend: 'a hero missing health', salts: 'a fallen hero',
   veil: 'nothing extra', sanctuary: 'nothing extra', fence: 'nothing extra', count: 'nothing extra', windfall: 'nothing extra',
 };
-const AUTO_WHEN = {
+const SMART_WHEN = {
   salts: 'as soon as a hero falls',
   mend: 'when the party drops below 55% health',
   veil: 'when no Veil or Sanctuary is up and the party is below 45% health (below 80% in a boss fight)',
@@ -617,6 +620,11 @@ const AUTO_WHEN = {
   fence: 'when Fence the Goods is not already running',
   windfall: 'when no Windfall is still counting down',
 };
+// The chosen activation requirement in words; Smart uses the skill's own rule above.
+const RULE_TEXT = { always: 'whenever it is ready', boss: 'in boss fights only', tough: 'against a boss, or an enemy above 60% health',
+  hp75: 'when the party is below 75% health', hp50: 'when the party is below 50% health', hp30: 'when the party is below 30% health',
+  mana: 'while mana is above 70%', down: 'when a hero is down' };
+function autoFires(s, id) { const w = L.autoRule(s, id); return w === 'smart' ? SMART_WHEN[id] : RULE_TEXT[w]; }
 const RESERVE_NOTE = 'If any healing or defence skill is on auto-cast, attack and gold skills only auto-cast while 30% of max mana stays in reserve for them.';
 function statHtml(pairs) { return pairs.map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join(''); }
 function deedGoalText(d) {
