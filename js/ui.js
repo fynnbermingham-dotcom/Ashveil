@@ -229,19 +229,20 @@ export class UI {
   // ---------- Skills: ten per hero ----------
   build_skills() {
     const el = h(`<div><div class="ph"><h2>Skills</h2><small class="pts"></small></div><div class="herobar"></div><div class="list"></div>
-      <p class="note">Every level gives a skill point. Rank 1 of a skill costs 1 point, rank 2 costs 2, and so on up to rank 5. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button). Tap a skill's name for every rank and its details.</p></div>`);
+      <p class="note">Every level gives a skill point. Rank 1 of a skill costs 1 point, rank 2 costs 2, and so on up to rank 5. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button). Pick under "Cast when" what must be true before it fires; Smart is each skill's own built-in rule. Tap a skill's name for every rank and its details.</p></div>`);
     const hs = heroSwitch(this, () => {}); el.querySelector('.herobar').appendChild(hs.el);
     const list = el.querySelector('.list');
     const rows = SKILLS.map(d => {
-      const r = h(`<div class="row skill" data-who="${d.who}"><div class="who ${d.who}"></div><div class="mid"><div class="t"><span>${d.name}</span><em></em></div><div class="d"></div>${d.active ? '<div class="toggle mini"><span class="al">Auto-cast</span><button class="sw"></button><button class="plain buyauto"></button></div>' : ''}</div><button class="buy pt"><small>LEARN</small><span></span></button></div>`);
-      const btn = r.querySelector('.buy'), sw = r.querySelector('.sw'), ba = r.querySelector('.buyauto');
+      const r = h(`<div class="row skill" data-who="${d.who}"><div class="who ${d.who}"></div><div class="mid"><div class="t"><span>${d.name}</span><em></em></div><div class="d"></div>${d.active ? '<div class="toggle mini"><span class="al">Auto-cast</span><button class="sw"></button><button class="plain buyauto"></button></div><label class="toggle mini when"><span class="al">Cast when</span><select>' + L.AUTO_WHEN.map(w => `<option value="${w.id}">${w.name}</option>`).join('') + '</select></label>' : ''}</div><button class="buy pt"><small>LEARN</small><span></span></button></div>`);
+      const btn = r.querySelector('.buy'), sw = r.querySelector('.sw'), ba = r.querySelector('.buyauto'), wh = r.querySelector('.when select');
+      if (wh) wh.addEventListener('change', () => { if (L.setAutoWhen(this.s, d.id, wh.value)) { A.play('ui'); this.update(true); } });
       btn.addEventListener('click', () => { if (L.learn(this.s, d.id)) { A.play('level'); this.update(true); } });
       if (ba) ba.addEventListener('click', () => { if (L.buyAuto(this.s, d.id)) { A.play('buy'); this.update(true); } });
       if (sw) sw.addEventListener('click', () => { this.s.auto[d.id] = !this.s.auto[d.id]; A.play('ui'); this.update(true); });
       r.querySelector('.t').addEventListener('click', () => { A.play('ui'); this.showSkillInfo(d.id); });
       r.querySelector('.d').addEventListener('click', () => { A.play('ui'); this.showSkillInfo(d.id); });
       list.appendChild(r);
-      return { d, r, lv: r.querySelector('.t em'), dd: r.querySelector('.d'), btn, sw, ba };
+      return { d, r, lv: r.querySelector('.t em'), dd: r.querySelector('.d'), btn, sw, ba, wh };
     });
     const update = () => {
       const s = this.s;
@@ -268,6 +269,8 @@ export class UI {
           setCls(x.sw.parentElement, 'hidden', r === 0);
           setCls(x.sw, 'hidden', !owned); setCls(x.ba, 'hidden', owned);
           setCls(x.sw, 'on', s.auto[d.id]);
+          setCls(x.wh.parentElement, 'hidden', r === 0 || !owned);
+          if (owned && x.wh.value !== L.autoRule(s, d.id)) x.wh.value = L.autoRule(s, d.id);
           if (!owned) { setText(x.ba, 'Buy auto-cast · ' + fmt(L.autoCost(d.id)) + ' gold'); setDis(x.ba, !L.canBuyAuto(s, d.id)); }
         }
       }
@@ -426,7 +429,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.14 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.15 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -524,9 +527,11 @@ export class UI {
     if (d.active) {
       pairs.push(['Mana', d.mana + '% of max mana'], ['Cooldown', d.cd + 's']);
       pairs.push(['Auto-cast', s.autoOwned[id] ? (s.auto[id] ? 'owned, on' : 'owned, off') : 'buy once for ' + fmt(L.autoCost(id)) + ' gold']);
+      { const w = L.autoRule(s, id); pairs.push(['Cast when', w === 'smart' ? 'Smart: ' + L.SMART_RULE[id] : L.AUTO_WHEN.find(x => x.id === w).name]); }
     }
     const notes = [];
     if (SKILL_HOW[id]) notes.push(SKILL_HOW[id]);
+    if (d.active) notes.push('Auto-cast always keeps a few limits: Smelling Salts needs a fallen hero, Smoke Veil and Sanctuary never overlap, Fence and Windfall wait until they run out, and attacks keep 30% mana spare while a healing skill is on auto.');
     if (d.active) notes.push('Mana refills ' + Math.round(T.manaRegenPct * 100) + '% of max every second.');
     if (!open) notes.push(L.heroActive(s, d.who) ? `Unlocks at stage ${d.unlock}.` : `${JOIN[d.who]} Then reach stage ${d.unlock}.`);
     this.showInfo('Skill · ' + HNAME[d.who], d.name, d.desc(Math.max(1, r)), pairs, notes);
@@ -561,25 +566,25 @@ function describe(s, hh, id, lvl, next) {
 }
 // What each skill does in detail, beyond its one-line description.
 const SKILL_HOW = {
-  shadowstep: "Deals Sable's damage per second times the seconds shown, in one hit. Auto-cast uses it whenever mana is spare.",
+  shadowstep: "Deals Sable's damage per second times the seconds shown, in one hit. Smart auto-cast uses it whenever mana is spare.",
   fangs: 'Each of Sable\'s strikes rolls for it. The second hit deals the same damage as the first, crit included.',
-  veil: 'Every blow on the party is avoided while it lasts. Auto-cast uses it when health is low, or below 80% in a boss fight.',
+  veil: 'Every blow on the party is avoided while it lasts. Smart auto-cast uses it when health is low, or below 80% in a boss fight.',
   bleed: "Multiplies Sable's own damage only.",
-  mark: 'The marked enemy takes the bonus from every hero. Auto-cast saves it for bosses and tough foes.',
+  mark: 'The marked enemy takes the bonus from every hero. Smart auto-cast saves it for bosses and tough foes.',
   ghost: 'Each blow aimed at Sable has this chance to miss her.',
-  flurry: "Sable's swing time is halved while it lasts. Auto-cast saves it for bosses and tough foes.",
+  flurry: "Sable's swing time is halved while it lasts. Smart auto-cast saves it for bosses and tough foes.",
   assassin: "Raises the whole party's damage against bosses.",
   pickpocket: 'Multiplies all gold from kills.',
-  blossom: "Deals Sable's damage per second times the seconds shown, as a guaranteed crit. Auto-cast uses it in boss fights.",
-  mend: 'Heals every hero by that share of their own max health. Auto-cast uses it when the party drops below 55% health.',
+  blossom: "Deals Sable's damage per second times the seconds shown, as a guaranteed crit. Smart auto-cast uses it in boss fights.",
+  mend: 'Heals every hero by that share of their own max health. Smart auto-cast uses it when the party drops below 55% health.',
   tonic: "Raises the whole party's damage.",
   bonesetter: 'Shortens the time a fallen hero stays down, and raises all healing and regen.',
-  salts: 'Only castable when a hero is down. Auto-cast uses it as soon as someone falls.',
+  salts: 'Only castable when a hero is down. Smart auto-cast uses it as soon as someone falls.',
   faith: 'Removes that share of every blow on every hero, on top of Resilience.',
-  bloodlet: 'Multiplies Orrin\'s damage while it lasts. Auto-cast saves it for bosses and tough foes.',
+  bloodlet: 'Multiplies Orrin\'s damage while it lasts. Smart auto-cast saves it for bosses and tough foes.',
   sermon: 'Multiplies all experience.',
   plague: 'Every enemy, including bosses, hits for that much less.',
-  sanctuary: 'Halves every blow on the party while it lasts. Auto-cast uses it in boss fights or below 60% health.',
+  sanctuary: 'Halves every blow on the party while it lasts. Smart auto-cast uses it in boss fights or below 60% health.',
   miracle: 'Works once per boss fight, the first time a hero would fall.',
   dice: 'Multiplies all gold from kills.',
   keen: 'Multiplies all experience from kills.',
