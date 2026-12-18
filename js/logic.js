@@ -1,5 +1,5 @@
 // Pure game logic. No DOM, no canvas: runs the same in the browser, offline catch-up and tools/sim.mjs.
-import { VERSION, TUNE as T, HEROES, UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, DEEDS, BANDS, BOSSES, CHAPTERS, ENDLESS_PLACE, MILESTONE_EVERY } from './data.js';
+import { VERSION, TUNE as T, HEROES, UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, DEEDS, BANDS, BOSSES, CHAPTERS, ENDLESS_PLACE, MILESTONE_EVERY, SAINT } from './data.js';
 
 export const HERO_IDS = ['sable', 'orrin', 'wren'];
 
@@ -31,7 +31,7 @@ export function newState(now = Date.now()) {
     miracleUsed: false, mana: T.manaBase, autoOwned: {},
     perks: {}, sigils: 0, orrin: false, wren: false, bossesBeaten: {}, embers: 0, vows: 0,
     deeds: {}, seen: {}, storyQueue: ['intro'],
-    stats: { kills: 0, taps: 0, bossKills: 0, falls: 0, healed: 0, awayReturns: 0, chapters: 0, goldEarned: 0, playTime: 0, activeTime: 0, awayTime: 0, runTime: 0 },
+    stats: { kills: 0, taps: 0, bossKills: 0, falls: 0, healed: 0, awayReturns: 0, chapters: 0, goldEarned: 0, playTime: 0, activeTime: 0, awayTime: 0, runTime: 0, crits: 0, killingBlows: 0, blocks: 0, timeouts: 0, farmKills: 0 },
     heroes: { sable: { hp: HEROES.sable.hp, down: 0 }, orrin: { hp: HEROES.orrin.hp, down: 0 }, wren: { hp: HEROES.wren.hp, down: 0 } },
     recover: 0, resting: false,
     swing: { sable: 0, orrin: 0.4, wren: 0.2, enemy: 0 },
@@ -338,7 +338,7 @@ export function spendSigil(s, id) {
 }
 
 // ---------- skins ----------
-export const skinUnlocked = (s, id) => s.vows >= SKINS.find(k => k.id === id).vows;
+export const skinUnlocked = (s, id) => { const k = SKINS.find(k => k.id === id); return k.deed ? !!s.deeds[k.deed] : s.vows >= k.vows; };
 export function setSkin(s, id) {
   const k = SKINS.find(x => x.id === id);
   if (!k || !skinUnlocked(s, id)) return false;
@@ -426,6 +426,7 @@ function killEnemy(s, ev) {
   const wf = s.windfall > 0 ? 3 : 1; if (s.windfall > 0) s.windfall--;
   // a boss you have already beaten pays a farming bounty: more per second than normal foes 4 stages further on
   const farm = e.boss && s.bossesBeaten[st] && !isEndless(st);
+  if (farm) s.stats.farmKills++;
   const gold = enemyGold(st) * goldMult(s) * (e.boss ? (farm ? T.bossFarmGold : T.bossGoldMult) * (1 + 0.3 * sk(s, 'robber')) : 1) * (s.buff.fence > 0 ? 2 : 1) * wf;
   const xp = enemyXp(st) * xpMult(s) * (e.boss ? (farm ? T.bossFarmXp : T.bossXpMult) * (1 + 0.3 * sk(s, 'lore')) : 1) * wf;
   s.gold += gold; s.stats.goldEarned += gold; s.stats.kills++;
@@ -514,6 +515,7 @@ function heroSwing(s, h, ev) {
   const cr = critRoll(s, h), crit = cr.crit;
   let dmg = heroDps(s, h) * T.swing[h] * cr.m * dmgTakenMult(s);
   if (h === 'orrin' && s.buff.bloodlet > 0) dmg *= 2 + 0.5 * sk(s, 'bloodlet');
+  if (crit) { s.stats.crits++; if (cr.kb) s.stats.killingBlows++; }
   ev.push({ t: 'swing', who: h, dmg, crit, kb: cr.kb });
   damageEnemy(s, dmg, ev);
   if (h === 'sable' && s.enemy && rng(s) < 0.06 * sk(s, 'fangs')) {
@@ -570,7 +572,7 @@ export function tick(s, dt, ev) {
   const boss = s.enemy.boss;
   if (boss) {
     s.bossClock = (s.bossClock ?? T.bossTimeLimit) - dt;
-    if (s.bossClock <= 0) { ev.push({ t: 'timeout' }); partyFalls(s, ev, true); return; }
+    if (s.bossClock <= 0) { s.stats.timeouts++; ev.push({ t: 'timeout' }); partyFalls(s, ev, true); return; }
   }
 
   // auto-cast skills
@@ -609,7 +611,7 @@ export function tick(s, dt, ev) {
     if (!up.length) break;
     for (const h of up) {
       if (s.buff.veil > 0 || (h === 'sable' && rng(s) < 0.04 * sk(s, 'ghost'))) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true }); continue; }
-      if (rng(s) < blockChance(s, h)) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true, shield: true }); continue; }
+      if (rng(s) < blockChance(s, h)) { s.stats.blocks++; ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true, shield: true }); continue; }
       const dmg = (boss ? bossHit(s.stage) : enemyHit(s.stage)) * (1 - resist(s, h)) * incomingMult(s);
       s.heroes[h].hp -= dmg;
       ev.push({ t: 'enemyHit', who: h, dmg, blocked: false });
@@ -627,7 +629,8 @@ export function tick(s, dt, ev) {
 }
 
 // Deeds are checked about once a second.
-const deedVal = s => ({ bladeLvl: s.up.sable.dmg, vows: s.vows });
+const saintProgress = s => Math.min(s.stats.kills / SAINT.kills, s.stats.bossKills / SAINT.bossKills, s.vows / SAINT.vows, (s.maxStageEver || 1) / SAINT.stage);
+const deedVal = s => ({ bladeLvl: s.up.sable.dmg, vows: s.vows, level: s.level, stageEver: s.maxStageEver || 1, activeHours: (s.stats.activeTime || 0) / 3600, saint: saintProgress(s) });
 export function checkDeeds(s, ev) {
   const val = deedVal(s);
   for (const d of DEEDS) {

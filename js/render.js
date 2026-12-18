@@ -22,7 +22,9 @@ function lampGlow(color) {
 
 export function heroSprite(s, h) {
   const k = SKINS.find(x => x.id === (s.skin && s.skin[h])) || SKINS.find(x => x.id === h);
-  return sprite(h, null, null, k.map);
+  const sp = sprite(h, null, null, k.map);
+  if (k.aura) sp.aura = k.aura;
+  return sp;
 }
 
 class Pool {
@@ -54,7 +56,7 @@ export class Renderer {
   spark(x, y, color, n = 6, speed = 40) {
     for (let i = 0; i < n; i++) {
       const s = this.sparks.get(), a = Math.random() * 6.283, v = speed * (0.4 + Math.random());
-      Object.assign(s, { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0, max: 0.25 + Math.random() * 0.3, color });
+      Object.assign(s, { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0, max: 0.25 + Math.random() * 0.3, color, float: false });
     }
   }
   puff(x, y, n = 8) {
@@ -103,7 +105,7 @@ export class Renderer {
         case 'miracle': this.num('miracle', HERO_X[e.who] - 14, GROUND - 40, PAL.O, true); this.spark(HERO_X[e.who], GROUND - 12, PAL.O, 16, 40); break;
         case 'heal':
           this.num('+' + fmt(e.amt), HERO_X.orrin - 6, GROUND - 32, '#9fd08a');
-          for (let i = 0; i < 8; i++) { const sp = this.sparks.get(); Object.assign(sp, { x: 20 + Math.random() * 46, y: GROUND - Math.random() * 20, vx: 0, vy: -18, life: 0, max: 0.8, color: '#9fd08a' }); }
+          for (let i = 0; i < 8; i++) { const sp = this.sparks.get(); Object.assign(sp, { x: 20 + Math.random() * 46, y: GROUND - Math.random() * 20, vx: 0, vy: -18, life: 0, max: 0.8, color: '#9fd08a', float: false }); }
           break;
         case 'enemyHit':
           this.anim.enemy.lunge = 1;
@@ -228,8 +230,23 @@ export class Renderer {
     else if (s.resting && !s.enemy) drawText(x, 'resting', 26, H - 16, PAL.l);
   }
 
+  // Hollow Saint skins: a soft inner fire and embers drifting up from the hero
+  drawAura(color, cx, dt) {
+    const x = this.x, g = lampGlow(color), pulse = 0.35 + 0.15 * Math.sin(this.t * 2.4 + cx);
+    x.globalCompositeOperation = 'lighter'; x.globalAlpha = pulse;
+    x.drawImage(g, Math.round(cx - 14), GROUND - 26, 28, 28);
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    this.auraAcc = (this.auraAcc || 0) + dt;
+    if (this.auraAcc > 0.09) {
+      this.auraAcc = 0;
+      const p = this.sparks.get();
+      Object.assign(p, { x: cx - 6 + Math.random() * 12, y: GROUND - 4 - Math.random() * 16, vx: (Math.random() - 0.5) * 6, vy: -14 - Math.random() * 10, life: 0, max: 0.7 + Math.random() * 0.5, color: Math.random() < 0.3 ? '#ffd27a' : color, float: true });
+    }
+  }
+
   drawActor(key, sp, cx, dt, flip, veil, down) {
     const x = this.x, a = this.anim[key];
+    if (sp.aura && !down) this.drawAura(sp.aura, cx, dt);
     a.lunge = Math.max(0, a.lunge - dt * 6); a.hurt = Math.max(0, a.hurt - dt);
     if (a.enter !== undefined) a.enter = Math.max(0, a.enter - dt * 4);
     const dir = flip ? -1 : 1;
@@ -257,8 +274,9 @@ export class Renderer {
     const x = this.x;
     for (const p of this.sparks.items) if (p.on) {
       p.life += dt; if (p.life > p.max) { p.on = false; continue; }
-      p.vy += 120 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-      x.fillStyle = p.color; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+      p.vy += (p.float ? -8 : 120) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.float) x.globalAlpha = 1 - p.life / p.max;
+      x.fillStyle = p.color; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); x.globalAlpha = 1;
     }
   }
   drawSmoke(dt) {

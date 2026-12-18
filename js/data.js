@@ -200,6 +200,10 @@ export const SKINS = [
   { id: 'wren', who: 'wren', name: 'Scavenger', vows: 0, map: {} },
   { id: 'fenrat', who: 'wren', name: 'Fen Rat', vows: 1, map: { v: '#1d3634', V: '#2f5552', o: '#8fd0a8' } },
   { id: 'coinqueen', who: 'wren', name: 'Coin Queen', vows: 3, map: { v: '#5a1c22', V: '#7c2a30', o: '#ecc96a', M: '#ecc96a' } },
+  // Hollow Saint: only from the deed of the same name. Bone-white and black, burning from inside, trailing embers.
+  { id: 'saint_sable', who: 'sable', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { c: '#0e0c10', C: '#24202a', R: '#ffd27a', r: '#ff7a2a', M: '#fff6dc', m: '#ffd27a', n: '#e8e0cc', N: '#b8ae9a', E: '#ff5a1a' } },
+  { id: 'saint_orrin', who: 'orrin', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { u: '#0e0c10', U: '#24202a', o: '#ff7a2a', b: '#ffd27a', w: '#e8e0cc' } },
+  { id: 'saint_wren', who: 'wren', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { v: '#0e0c10', V: '#24202a', o: '#ff7a2a', M: '#ffd27a' } },
 ];
 
 export const DEEDS = [
@@ -223,7 +227,28 @@ export const DEEDS = [
   { id: 'kills100k', name: 'A Hundred Thousand Graves', stat: 'kills', goal: 100000, reward: { gold: 0.20 }, text: '+20% gold' },
   { id: 'boss100', name: 'Breaker of the Synod', stat: 'bossKills', goal: 100, reward: { dmg: 0.20 }, text: '+20% damage' },
   { id: 'vow10', name: 'Ten Oaths', stat: 'vows', goal: 10, reward: { dmg: 0.20, gold: 0.20 }, text: '+20% damage and gold' },
+  // 1.14: the long haul. Some of these are meant to be absurd.
+  { id: 'farm1000', name: 'Groundskeeper', stat: 'farmKills', goal: 1000, reward: { gold: 0.15 }, text: '+15% gold', goalText: 'Farm beaten bosses 1,000 times' },
+  { id: 'timeout50', name: 'Out of Time', stat: 'timeouts', goal: 50, reward: { gold: 0.10 }, text: '+10% gold', goalText: 'Let the boss clock run out 50 times' },
+  { id: 'fall500', name: 'Professional Corpse', stat: 'falls', goal: 500, reward: { hp: 0.15 }, text: '+15% health', goalText: 'Fall in battle 500 times' },
+  { id: 'tap10k', name: 'Sore Thumb', stat: 'taps', goal: 10000, reward: { dmg: 0.05 }, text: '+5% damage', goalText: 'Tap 10,000 times (stages 1 to 10 only)' },
+  { id: 'crit1m', name: 'A Million Small Cuts', stat: 'crits', goal: 1e6, reward: { dmg: 0.15 }, text: '+15% damage', goalText: 'Land 1,000,000 crits' },
+  { id: 'kb100k', name: 'Overkill', stat: 'killingBlows', goal: 1e5, reward: { dmg: 0.20 }, text: '+20% damage', goalText: 'Land 100,000 Killing Blows' },
+  { id: 'block100k', name: 'Wall of Bone', stat: 'blocks', goal: 1e5, reward: { hp: 0.20 }, text: '+20% health', goalText: 'Block 100,000 blows' },
+  { id: 'boss10k', name: 'Crown Collector', stat: 'bossKills', goal: 10000, reward: { dmg: 0.30 }, text: '+30% damage' },
+  { id: 'kills1m', name: 'A Million Graves', stat: 'kills', goal: 1e6, reward: { gold: 0.30 }, text: '+30% gold' },
+  { id: 'lvl500', name: 'Older Than Sin', stat: 'level', goal: 500, reward: { hp: 0.25 }, text: '+25% health', goalText: 'Reach hero level 500' },
+  { id: 'blade1000', name: 'Whetstone Widow', stat: 'bladeLvl', goal: 1000, reward: { dmg: 0.25 }, text: '+25% damage' },
+  { id: 'open100h', name: 'Hollow-Eyed', stat: 'activeHours', goal: 100, reward: { gold: 0.10 }, text: '+10% gold', goalText: 'Keep the game open for 100 hours in total' },
+  { id: 'endless300', name: 'Night Without End', stat: 'stageEver', goal: 300, reward: { dmg: 0.50, hp: 0.50 }, text: '+50% damage and health', goalText: 'Reach stage 300 of the Endless Night' },
+  { id: 'kills10m', name: 'The Ten Million', stat: 'kills', goal: 1e7, reward: { dmg: 0.50, gold: 0.50 }, text: '+50% damage and gold' },
+  // The most absurd deed of all: everything at once. It unlocks the Hollow Saint skins.
+  { id: 'hollowsaint', name: 'The Hollow Saint', stat: 'saint', goal: 1, reward: { dmg: 1.0, hp: 1.0, gold: 1.0 }, ultimate: true,
+    text: '+100% damage, health and gold, and the Hollow Saint skins',
+    goalText: 'All at once: 10,000,000 foes, 25,000 bosses, 25 Vows and stage 400 of the Endless Night' },
 ];
+// The Hollow Saint's four parts. Progress is the weakest of them.
+export const SAINT = { kills: 1e7, bossKills: 25000, vows: 25, stage: 400 };
 
 
 // Story beats. key = when it shows. Lines are [speaker, text].

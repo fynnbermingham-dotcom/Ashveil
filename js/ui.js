@@ -284,7 +284,7 @@ export class UI {
       <div class="ph"><h2>Sigil gifts</h2><small class="sg"></small></div><div class="list gifts"></div>
       <p class="note">Sigils come only from taking the Vow of Ash: one for every ${T.sigilEvery} stages you reached. Each rank of a gift costs one Sigil more than the last.</p>
       <div class="ph"><h2>Skins</h2><small class="sk2"></small></div><div class="skins"></div>
-      <p class="note">Skins are unlocked by taking the Vow. They change only how the heroes look.</p></div>`);
+      <p class="note">Skins are unlocked by taking the Vow, and one set by the hardest deed of all. They change only how the heroes look.</p></div>`);
     const list = el.querySelector('.gifts');
     const rows = SIGIL_USES.map(u => {
       const r = h(`<div class="row"><div class="who"></div><div class="mid"><div class="t"><span>${u.name}</span><em></em></div><div class="d"></div></div><button class="buy pt"><small>RANK UP</small><span></span></button></div>`);
@@ -325,7 +325,7 @@ export class UI {
         setCls(x.b, 'locked', !ok);
         setCls(x.b, 'on', s.skin[x.k.who] === x.k.id);
         setCls(x.b, 'hidden', !L.heroActive(s, x.k.who));
-        setText(x.req, ok ? (s.skin[x.k.who] === x.k.id ? 'wearing' : HNAME[x.k.who]) : `after ${x.k.vows} vow${x.k.vows > 1 ? 's' : ''}`);
+        setText(x.req, ok ? (s.skin[x.k.who] === x.k.id ? 'wearing' : HNAME[x.k.who]) : x.k.deed ? 'deed: ' + DEEDS.find(d => d.id === x.k.deed).name : `after ${x.k.vows} vow${x.k.vows > 1 ? 's' : ''}`);
       }
       setText(el.querySelector('.sk2'), `${open} / ${SKINS.length}`);
     };
@@ -372,7 +372,7 @@ export class UI {
     });
     const list = el.querySelector('.list');
     const rows = DEEDS.map(d => {
-      const r = h(`<div class="row deed"><div class="mid"><div class="t">${d.name}</div><div class="d"></div><div class="bar"><i></i></div></div></div>`);
+      const r = h(`<div class="row deed${d.ultimate ? ' ultimate' : ''}"><div class="mid"><div class="t">${d.name}</div><div class="d"></div><div class="bar"><i></i></div></div></div>`);
       list.appendChild(r);
       return { d, r, dd: r.querySelector('.d'), bar: r.querySelector('.bar i') };
     });
@@ -426,7 +426,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.13 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.14 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -594,6 +594,7 @@ const SKILL_HOW = {
 };
 function statHtml(pairs) { return pairs.map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join(''); }
 function deedGoalText(d) {
+  if (d.goalText) return d.goalText;
   const n = fmt(d.goal);
   return { kills: `Slay ${n} foes`, bossKills: d.goal === 1 ? 'Defeat a boss' : `Defeat ${n} bosses`, falls: 'Fall in battle once',
     bladeLvl: `Sable's Damage to level ${n}`, healed: `Heal ${n} health`, awayReturns: 'Come back after time away', vows: 'Take the Vow of Ash', chapters: 'Finish Chapter One' }[d.stat] || '';

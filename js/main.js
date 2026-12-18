@@ -83,7 +83,7 @@ function handle(ev) {
       case 'chapter': A.play('deed'); game.ui.toast('Chapter ' + e.n + ' complete'); break;
       case 'skillUnlock': game.ui.toast('New skill unlocked: ' + (SKILL_NAMES[e.id] || e.id)); break;
       case 'down': A.play('hurt', true); break;
-      case 'deed': A.play('deed'); game.ui.toast('Deed done: ' + (DEED_NAMES[e.id] || e.id)); break;
+      case 'deed': A.play('deed'); game.ui.toast('Deed done: ' + (DEED_NAMES[e.id] || e.id)); if (e.id === 'hollowsaint') { game.ui.toast('The Hollow Saint skins are yours (Party tab).'); game.renderer.addShake(0.8); } break;
       case 'fall': A.play('fall'); game.ui.toast(e.timeout ? `Out of time! The boss holds. Back to stage ${s.stage}, nothing is lost.` : `The party fell back to stage ${s.stage}. Nothing is lost.`, true); break;
     }
   }
