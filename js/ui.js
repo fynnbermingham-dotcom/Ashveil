@@ -177,7 +177,7 @@ export class UI {
   build_upgrades() {
     const el = h(`<div><div class="ph"><h2>Arms</h2><div class="seg amt"><button data-n="1">×1</button><button data-n="10">×10</button><button data-n="50">×50</button><button data-n="100">×100</button><button data-n="0">Max</button></div></div>
       <div class="herobar"></div><div class="list"></div>
-      <p class="note">Gold buys Arms. Levels from experience make every hero stronger too: +${Math.round((T.levelBonus - 1) * 100)}% damage and health per level.</p></div>`);
+      <p class="note">Gold buys Arms. Levels from experience make every hero stronger too: +${Math.round((T.levelBonus - 1) * 100)}% damage and health per level. Tap an upgrade's name for all its details.</p></div>`);
     el.querySelectorAll('.amt button').forEach(b => b.addEventListener('click', () => { this.buyN = +b.dataset.n; A.play('ui'); this.update(true); }));
     const hs = heroSwitch(this, () => {}); el.querySelector('.herobar').appendChild(hs.el);
     const lock = h(`<div class="card hidden"><h3></h3><p></p></div>`);
@@ -190,6 +190,8 @@ export class UI {
         const s = this.s, hh = this.hero; const n = this.buyN === 0 ? L.maxAffordable(s, hh, u.id) : this.buyN;
         if (n > 0 && L.buy(s, hh, u.id, n)) { A.play('buy'); this.update(true); }
       });
+      r.querySelector('.t').addEventListener('click', () => { A.play('ui'); this.showUpgradeInfo(this.hero, u.id); });
+      r.querySelector('.d').addEventListener('click', () => { A.play('ui'); this.showUpgradeInfo(this.hero, u.id); });
       list.appendChild(r);
       return { u, r, who: r.querySelector('.who'), lv: r.querySelector('.t em'), d: r.querySelector('.d'), btn, small: btn.querySelector('small'), span: btn.querySelector('span') };
     });
@@ -227,7 +229,7 @@ export class UI {
   // ---------- Skills: ten per hero ----------
   build_skills() {
     const el = h(`<div><div class="ph"><h2>Skills</h2><small class="pts"></small></div><div class="herobar"></div><div class="list"></div>
-      <p class="note">Every level gives a skill point. Rank 1 of a skill costs 1 point, rank 2 costs 2, and so on up to rank 5. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button).</p></div>`);
+      <p class="note">Every level gives a skill point. Rank 1 of a skill costs 1 point, rank 2 costs 2, and so on up to rank 5. New skills unlock as you reach new stages. Active skills cost mana. Buy auto-cast for a skill once and it casts itself, even after a Vow (shown by a green dot on its button). Tap a skill's name for every rank and its details.</p></div>`);
     const hs = heroSwitch(this, () => {}); el.querySelector('.herobar').appendChild(hs.el);
     const list = el.querySelector('.list');
     const rows = SKILLS.map(d => {
@@ -236,6 +238,8 @@ export class UI {
       btn.addEventListener('click', () => { if (L.learn(this.s, d.id)) { A.play('level'); this.update(true); } });
       if (ba) ba.addEventListener('click', () => { if (L.buyAuto(this.s, d.id)) { A.play('buy'); this.update(true); } });
       if (sw) sw.addEventListener('click', () => { this.s.auto[d.id] = !this.s.auto[d.id]; A.play('ui'); this.update(true); });
+      r.querySelector('.t').addEventListener('click', () => { A.play('ui'); this.showSkillInfo(d.id); });
+      r.querySelector('.d').addEventListener('click', () => { A.play('ui'); this.showSkillInfo(d.id); });
       list.appendChild(r);
       return { d, r, lv: r.querySelector('.t em'), dd: r.querySelector('.d'), btn, sw, ba };
     });
@@ -422,7 +426,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.12.1 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.13 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -482,6 +486,51 @@ export class UI {
     setText($('modalNext'), 'Back to the fight');
     $('modal').classList.remove('hidden');
   }
+  showInfo(kicker, title, intro, pairs, notes = []) {
+    const body = $('modalBody');
+    body.innerHTML = `<div class="kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><p class="info-intro">${esc(intro)}</p>
+      <dl class="away info">${pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join('')}</dl>` +
+      notes.map(n => `<p class="note">${esc(n)}</p>`).join('');
+    setText($('modalNext'), 'Close');
+    $('modal').classList.remove('hidden');
+  }
+  showUpgradeInfo(hh, id) {
+    const s = this.s, u = UPGRADES.find(x => x.id === id), lvl = s.up[hh][id], maxed = u.max && lvl >= u.max;
+    const H = HEROES[hh], pct = g => '+' + Math.round((g - 1) * 1000) / 10 + '%';
+    const pairs = [['Hero', HNAME[hh]], ['Level', lvl + (u.max ? ' of ' + u.max : ' (no limit)')], ['Now', describe(s, hh, id, lvl)]];
+    if (!maxed) pairs.push(['Next level', describe(s, hh, id, lvl + 1)], ['Next level costs', fmt(L.costOf(hh, id, lvl + 1)) + ' gold'], ['Each level costs', pct(u.growth) + ' more than the last']);
+    if (u.max && !maxed) pairs.push(['At max level', describe(s, hh, id, u.max)], ['Cost to max', fmt(L.bulkCost(hh, id, lvl, u.max - lvl)) + ' gold']);
+    if (u.fromStage) pairs.push(['Opens at', 'stage ' + u.fromStage]);
+    if (u.needs) pairs.push(['Appears when', UPGRADES.find(x => x.id === u.needs).name + ' is maxed']);
+    const lv = T.levelBonus, hl = Math.round((lv - 1) * 100);
+    const notes = {
+      dmg: [`Each level adds ${H.dmg} base damage per second for ${HNAME[hh]}. Every ${25} levels the total jumps ×${T.milestoneMult} (next jump at level ${Math.floor(lvl / 25) * 25 + 25}).`, `Also raised by hero level (+${hl}% per level), Embers, deeds, Sigil gifts and some skills.`],
+      hp: [`Each level adds 9% health, compounding. Base health is ${H.hp}.`, `Also raised by hero level (+${hl}% per level), deeds and Sigil gifts. Every enemy blow hits each standing hero, so every hero needs their own health.`],
+      rgn: [`A fixed amount of health healed every second, in and out of fights. ${HNAME[hh]} starts at ${H.regen}/s; each level adds ${Math.round((T.regenGrowth - 1) * 100)}%, compounding.`, `Also raised by hero level (+${hl}% per level) and Orrin's Bonesetter (+10% per rank).`],
+      cc: [`Crits start at ${Math.round(T.baseCrit * 100)}% chance. Each level adds 1%, up to ${Math.round(T.critChanceCap * 100)}%.`, 'When maxed, Killing Blow appears.'],
+      kb: ['Each level gives 1% of crits a chance to become a Killing Blow (shown as !! in red), which deals twice the crit damage. Up to 25%.'],
+      cd: [`Crits start at ${Math.round(T.baseCritMult * 100)}% of a normal hit. Each level adds 5%, up to ${Math.round(T.critMultCap * 100)}%.`, 'When maxed, Sunder appears.'],
+      sun: [`Every crit by this hero adds one Sunder stack to the enemy, up to ${L.SUNDER_STACKS}. Each stack makes the enemy take more damage from the whole party. Stacks reset with each new enemy.`],
+      res: ['Removes a share of every blow. Each level helps a little less than the last, up to 50%.', 'When maxed, Block appears.'],
+      blk: ['Each level adds 1% chance to stop a blow completely, up to 30%. Checked before Resilience.'],
+    }[id] || [];
+    this.showInfo('Arms · ' + HNAME[hh], u.name, u.desc, pairs, notes);
+  }
+  showSkillInfo(id) {
+    const s = this.s, d = SKILLS.find(x => x.id === id), r = s.skills[id], open = L.skillUnlocked(s, id);
+    const pairs = [['Hero', HNAME[d.who]], ['Type', d.active ? 'active (tap to cast)' : 'passive (always on)'], ['Unlocks at', 'stage ' + d.unlock], ['Rank', r + ' of ' + d.max]];
+    for (let k = 1; k <= d.max; k++) pairs.push([`Rank ${k}${k === r ? ' (now)' : ''}`, d.desc(k)]);
+    if (r < d.max) { const c = L.nextSkillCost(s, id); pairs.push(['Next rank costs', c + (c === 1 ? ' skill point' : ' skill points')]); }
+    if (d.active) {
+      pairs.push(['Mana', d.mana + '% of max mana'], ['Cooldown', d.cd + 's']);
+      pairs.push(['Auto-cast', s.autoOwned[id] ? (s.auto[id] ? 'owned, on' : 'owned, off') : 'buy once for ' + fmt(L.autoCost(id)) + ' gold']);
+    }
+    const notes = [];
+    if (SKILL_HOW[id]) notes.push(SKILL_HOW[id]);
+    if (d.active) notes.push('Mana refills ' + Math.round(T.manaRegenPct * 100) + '% of max every second.');
+    if (!open) notes.push(L.heroActive(s, d.who) ? `Unlocks at stage ${d.unlock}.` : `${JOIN[d.who]} Then reach stage ${d.unlock}.`);
+    this.showInfo('Skill · ' + HNAME[d.who], d.name, d.desc(Math.max(1, r)), pairs, notes);
+  }
   hideModal() { $('modal').classList.add('hidden'); }
   get modalOpen() { return !$('modal').classList.contains('hidden'); }
 
@@ -510,6 +559,39 @@ function describe(s, hh, id, lvl, next) {
   };
   return next === undefined ? v(lvl) : `${v(lvl)} → ${v(next)}`;
 }
+// What each skill does in detail, beyond its one-line description.
+const SKILL_HOW = {
+  shadowstep: "Deals Sable's damage per second times the seconds shown, in one hit. Auto-cast uses it whenever mana is spare.",
+  fangs: 'Each of Sable\'s strikes rolls for it. The second hit deals the same damage as the first, crit included.',
+  veil: 'Every blow on the party is avoided while it lasts. Auto-cast uses it when health is low, or below 80% in a boss fight.',
+  bleed: "Multiplies Sable's own damage only.",
+  mark: 'The marked enemy takes the bonus from every hero. Auto-cast saves it for bosses and tough foes.',
+  ghost: 'Each blow aimed at Sable has this chance to miss her.',
+  flurry: "Sable's swing time is halved while it lasts. Auto-cast saves it for bosses and tough foes.",
+  assassin: "Raises the whole party's damage against bosses.",
+  pickpocket: 'Multiplies all gold from kills.',
+  blossom: "Deals Sable's damage per second times the seconds shown, as a guaranteed crit. Auto-cast uses it in boss fights.",
+  mend: 'Heals every hero by that share of their own max health. Auto-cast uses it when the party drops below 55% health.',
+  tonic: "Raises the whole party's damage.",
+  bonesetter: 'Shortens the time a fallen hero stays down, and raises all healing and regen.',
+  salts: 'Only castable when a hero is down. Auto-cast uses it as soon as someone falls.',
+  faith: 'Removes that share of every blow on every hero, on top of Resilience.',
+  bloodlet: 'Multiplies Orrin\'s damage while it lasts. Auto-cast saves it for bosses and tough foes.',
+  sermon: 'Multiplies all experience.',
+  plague: 'Every enemy, including bosses, hits for that much less.',
+  sanctuary: 'Halves every blow on the party while it lasts. Auto-cast uses it in boss fights or below 60% health.',
+  miracle: 'Works once per boss fight, the first time a hero would fall.',
+  dice: 'Multiplies all gold from kills.',
+  keen: 'Multiplies all experience from kills.',
+  volley: "Deals Wren's damage per second times the seconds shown, in one hit.",
+  robber: 'Raises gold from bosses, including bosses you farm.',
+  fence: 'Every kill while it lasts gives double gold.',
+  lore: 'Raises experience from bosses, including bosses you farm.',
+  count: 'Gives the gold of that many normal kills on your current stage at once.',
+  tithe: "Raises the whole party's damage and all gold.",
+  scholar: 'Raises the Embers from each Vow (the Vow opens after stage 200).',
+  windfall: 'Counts kills, not time: the next kills pay triple gold and experience.',
+};
 function statHtml(pairs) { return pairs.map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join(''); }
 function deedGoalText(d) {
   const n = fmt(d.goal);

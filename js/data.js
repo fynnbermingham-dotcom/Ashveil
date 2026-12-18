@@ -30,7 +30,7 @@ export const TUNE = {
   xpGrowthLate: 1.2,
   bossHpMult: 75,
   bossTimeLimit: 60,           // seconds to beat a boss; running out counts as a fall
-  enemyHitBase: 3,
+  enemyHitBase: 1.25,          // every blow lands on each standing hero (1.13), so one blow is lighter than before
   enemyHitGrowth: 1.3,
   bossHitMult: 9,
   enemySwing: 1.6,
@@ -38,9 +38,11 @@ export const TUNE = {
   goldBase: 1.4,
   goldGrowth: 1.36,
   bossGoldMult: 8,
+  bossFarmGold: 55,           // gold from a boss you have already beaten (farming)
   xpBase: 2,
   xpGrowth: 1.22,
   bossXpMult: 10,
+  bossFarmXp: 55,
   // party
   swing: { sable: 0.8, orrin: 1.25, wren: 1.0 },
   regenCostGrowth: 1.13,

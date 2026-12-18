@@ -376,7 +376,7 @@ export function readiness(s, stage) {
   if (sk(s, 'shadowstep')) dps += (8 + 4 * sk(s, 'shadowstep')) * heroDps(s, 'sable') / 18;
   const ttk = hp / Math.max(1e-9, dps);
   const hit = (boss ? bossHit(stage) / T.bossSwing : enemyHit(stage) / T.enemySwing) * (1 - 0.04 * sk(s, 'plague'));
-  // effective health: each hero's health stretched by resilience; blows are split between heroes
+  // effective health: each hero's health stretched by resilience; every blow lands on each hero
   const act = HERO_IDS.filter(h => heroActive(s, h));
   let ehp = 0, regen = 0;
   for (const h of act) {
@@ -387,7 +387,7 @@ export function readiness(s, stage) {
   }
   if (sk(s, 'mend')) regen += partyMaxHp(s) * (0.2 + 0.08 * sk(s, 'mend')) / 25 * 0.6;
   const veil = sk(s, 'veil') ? (2 + sk(s, 'veil')) / 40 * 0.7 : 0;
-  const net = hit * (1 - veil) - regen;
+  const net = hit * act.length * (1 - veil) - regen;
   const ttd = net <= 0 ? Infinity : ehp / net;
   // bosses must also fall inside the time limit: the clock counts like the party's health
   const lifeRatio = ttd / ttk, timeRatio = boss ? T.bossTimeLimit / ttk : Infinity;
@@ -424,8 +424,10 @@ function damageEnemy(s, dmg, ev) {
 function killEnemy(s, ev) {
   const e = s.enemy, st = s.stage;
   const wf = s.windfall > 0 ? 3 : 1; if (s.windfall > 0) s.windfall--;
-  const gold = enemyGold(st) * goldMult(s) * (e.boss ? T.bossGoldMult * (1 + 0.3 * sk(s, 'robber')) : 1) * (s.buff.fence > 0 ? 2 : 1) * wf;
-  const xp = enemyXp(st) * xpMult(s) * (e.boss ? T.bossXpMult * (1 + 0.3 * sk(s, 'lore')) : 1) * wf;
+  // a boss you have already beaten pays a farming bounty: more per second than normal foes 4 stages further on
+  const farm = e.boss && s.bossesBeaten[st] && !isEndless(st);
+  const gold = enemyGold(st) * goldMult(s) * (e.boss ? (farm ? T.bossFarmGold : T.bossGoldMult) * (1 + 0.3 * sk(s, 'robber')) : 1) * (s.buff.fence > 0 ? 2 : 1) * wf;
+  const xp = enemyXp(st) * xpMult(s) * (e.boss ? (farm ? T.bossFarmXp : T.bossXpMult) * (1 + 0.3 * sk(s, 'lore')) : 1) * wf;
   s.gold += gold; s.stats.goldEarned += gold; s.stats.kills++;
   ev.push({ t: 'kill', gold, xp, boss: e.boss, name: e.name });
   addXp(s, xp, ev);
@@ -599,26 +601,27 @@ export function tick(s, dt, ev) {
   }
   if (!s.enemy) return;
 
-  // the enemy swings at a random standing hero
+  // every enemy blow lands on each standing hero
   s.swing.enemy -= dt;
-  while (s.swing.enemy <= 0 && s.enemy) {
+  swings: while (s.swing.enemy <= 0 && s.enemy) {
     s.swing.enemy += boss ? T.bossSwing : T.enemySwing;
     const up = act.filter(h => s.heroes[h].down <= 0);
     if (!up.length) break;
-    const h = up[Math.floor(rng(s) * up.length)];
-    if (s.buff.veil > 0 || (h === 'sable' && rng(s) < 0.04 * sk(s, 'ghost'))) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true }); continue; }
-    if (rng(s) < blockChance(s, h)) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true, shield: true }); continue; }
-    const dmg = (boss ? bossHit(s.stage) : enemyHit(s.stage)) * (1 - resist(s, h)) * incomingMult(s);
-    s.heroes[h].hp -= dmg;
-    ev.push({ t: 'enemyHit', who: h, dmg, blocked: false });
-    if (s.heroes[h].hp <= 0) {
-      if (boss && sk(s, 'miracle') && !s.miracleUsed) {
-        s.miracleUsed = true; s.heroes[h].hp = maxHp(s, h) * (0.1 + 0.1 * sk(s, 'miracle'));
-        ev.push({ t: 'miracle', who: h }); continue;
+    for (const h of up) {
+      if (s.buff.veil > 0 || (h === 'sable' && rng(s) < 0.04 * sk(s, 'ghost'))) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true }); continue; }
+      if (rng(s) < blockChance(s, h)) { ev.push({ t: 'enemyHit', who: h, dmg: 0, blocked: true, shield: true }); continue; }
+      const dmg = (boss ? bossHit(s.stage) : enemyHit(s.stage)) * (1 - resist(s, h)) * incomingMult(s);
+      s.heroes[h].hp -= dmg;
+      ev.push({ t: 'enemyHit', who: h, dmg, blocked: false });
+      if (s.heroes[h].hp <= 0) {
+        if (boss && sk(s, 'miracle') && !s.miracleUsed) {
+          s.miracleUsed = true; s.heroes[h].hp = maxHp(s, h) * (0.1 + 0.1 * sk(s, 'miracle'));
+          ev.push({ t: 'miracle', who: h }); continue;
+        }
+        s.heroes[h].hp = 0; s.heroes[h].down = Math.max(2, T.reviveTime - 1.5 * sk(s, 'bonesetter'));
+        ev.push({ t: 'down', who: h });
+        if (act.every(x => s.heroes[x].down > 0)) { partyFalls(s, ev); break swings; }
       }
-      s.heroes[h].hp = 0; s.heroes[h].down = Math.max(2, T.reviveTime - 1.5 * sk(s, 'bonesetter'));
-      ev.push({ t: 'down', who: h });
-      if (act.every(x => s.heroes[x].down > 0)) { partyFalls(s, ev); break; }
     }
   }
 }
