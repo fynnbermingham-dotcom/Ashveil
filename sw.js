@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION when files change so phones pick up the update.
-const VERSION = 'ashveil-v16';
+const VERSION = 'ashveil-v16b';
 // Music files live in their own cache, kept across code updates, filled the first time a track plays.
 const MUSIC = 'ashveil-music-v1';
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest',

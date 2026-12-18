@@ -175,7 +175,7 @@ export class UI {
 
   // ---------- Arms: five upgrades per hero ----------
   build_upgrades() {
-    const el = h(`<div><div class="ph"><h2>Arms</h2><div class="seg amt"><button data-n="1">×1</button><button data-n="10">×10</button><button data-n="0">Max</button></div></div>
+    const el = h(`<div><div class="ph"><h2>Arms</h2><div class="seg amt"><button data-n="1">×1</button><button data-n="10">×10</button><button data-n="50">×50</button><button data-n="100">×100</button><button data-n="0">Max</button></div></div>
       <div class="herobar"></div><div class="list"></div>
       <p class="note">Gold buys Arms. Levels from experience make every hero stronger too: +${Math.round((T.levelBonus - 1) * 100)}% damage and health per level.</p></div>`);
     el.querySelectorAll('.amt button').forEach(b => b.addEventListener('click', () => { this.buyN = +b.dataset.n; A.play('ui'); this.update(true); }));
@@ -422,7 +422,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.12 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.12.1 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
