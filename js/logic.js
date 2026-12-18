@@ -288,14 +288,6 @@ export const AUTO_WHEN = [
 ];
 const GUARDS = ['mend', 'salts', 'veil', 'sanctuary'];
 const AUTO_ORDER = ['salts', 'mend', 'veil', 'sanctuary', 'mark', 'flurry', 'bloodlet', 'blossom', 'shadowstep', 'volley', 'windfall', 'fence', 'count'];
-// What the Smart rule does for each skill, shown in the game.
-export const SMART_RULE = {
-  salts: 'as soon as a hero falls', mend: 'when party health drops below 55%',
-  veil: 'when party health is below 45%, or below 80% in a boss fight', sanctuary: 'in boss fights or below 60% party health',
-  mark: 'on bosses and tough foes', flurry: 'on bosses and tough foes', bloodlet: 'on bosses and tough foes',
-  blossom: 'in boss fights', shadowstep: 'whenever mana is spare', volley: 'whenever mana is spare',
-  windfall: 'whenever mana is spare', fence: 'whenever mana is spare', count: 'whenever mana is spare',
-};
 export const autoOn = (s, id) => !!(s.autoOwned[id] && s.auto[id]);
 export const autoRule = (s, id) => (s.autoWhen && AUTO_WHEN.some(w => w.id === s.autoWhen[id])) ? s.autoWhen[id] : 'smart';
 export function setAutoWhen(s, id, when) {

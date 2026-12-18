@@ -259,7 +259,7 @@ export class UI {
         else if (r === 0) desc = d.desc(1);
         else if (r < d.max) desc = d.desc(r) + ' Next rank: ' + d.desc(r + 1);
         else desc = d.desc(r);
-        if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.`;
+        if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.` + (CAST_NEEDS[d.id] !== 'nothing extra' ? ` Needs ${CAST_NEEDS[d.id]}.` : '') + ` Auto-cast: ${autoFires(s, d.id)}.`;
         setText(x.dd, desc);
         setText(x.btn.querySelector('small'), !open ? 'LOCKED' : r >= d.max ? 'MAX' : 'LEARN');
         { const c = L.nextSkillCost(s, d.id); setText(x.btn.querySelector('span'), r >= d.max ? '' : c + (c === 1 ? ' pt' : ' pts')); }
@@ -527,12 +527,16 @@ export class UI {
     if (d.active) {
       pairs.push(['Mana', d.mana + '% of max mana'], ['Cooldown', d.cd + 's']);
       pairs.push(['Auto-cast', s.autoOwned[id] ? (s.auto[id] ? 'owned, on' : 'owned, off') : 'buy once for ' + fmt(L.autoCost(id)) + ' gold']);
-      { const w = L.autoRule(s, id); pairs.push(['Cast when', w === 'smart' ? 'Smart: ' + L.SMART_RULE[id] : L.AUTO_WHEN.find(x => x.id === w).name]); }
     }
+    const reqs = [`reach stage ${d.unlock}`];
+    if (d.who !== 'sable') reqs.unshift(`${HNAME[d.who]} in the party`);
+    reqs.push('at least rank 1');
+    if (d.active) reqs.push(`${d.mana}% of max mana`, 'cooldown finished', `${HNAME[d.who]} standing`, 'party not recovering from a fall', CAST_NEEDS[id] === 'nothing extra' ? '' : CAST_NEEDS[id]);
+    pairs.push(['Needs', reqs.filter(Boolean).join(', ')]);
+    if (d.active) pairs.push(['Cast when', L.AUTO_WHEN.find(x => x.id === L.autoRule(s, id)).name], ['Auto-cast fires', 'during a fight, ' + autoFires(s, id)]);
     const notes = [];
     if (SKILL_HOW[id]) notes.push(SKILL_HOW[id]);
-    if (d.active) notes.push('Auto-cast always keeps a few limits: Smelling Salts needs a fallen hero, Smoke Veil and Sanctuary never overlap, Fence and Windfall wait until they run out, and attacks keep 30% mana spare while a healing skill is on auto.');
-    if (d.active) notes.push('Mana refills ' + Math.round(T.manaRegenPct * 100) + '% of max every second.');
+    if (d.active) notes.push('Mana refills ' + Math.round(T.manaRegenPct * 100) + '% of max every second.', RESERVE_NOTE);
     if (!open) notes.push(L.heroActive(s, d.who) ? `Unlocks at stage ${d.unlock}.` : `${JOIN[d.who]} Then reach stage ${d.unlock}.`);
     this.showInfo('Skill · ' + HNAME[d.who], d.name, d.desc(Math.max(1, r)), pairs, notes);
   }
@@ -566,25 +570,25 @@ function describe(s, hh, id, lvl, next) {
 }
 // What each skill does in detail, beyond its one-line description.
 const SKILL_HOW = {
-  shadowstep: "Deals Sable's damage per second times the seconds shown, in one hit. Smart auto-cast uses it whenever mana is spare.",
+  shadowstep: "Deals Sable's damage per second times the seconds shown, in one hit.",
   fangs: 'Each of Sable\'s strikes rolls for it. The second hit deals the same damage as the first, crit included.',
-  veil: 'Every blow on the party is avoided while it lasts. Smart auto-cast uses it when health is low, or below 80% in a boss fight.',
+  veil: 'Every blow on the party is avoided while it lasts.',
   bleed: "Multiplies Sable's own damage only.",
-  mark: 'The marked enemy takes the bonus from every hero. Smart auto-cast saves it for bosses and tough foes.',
+  mark: 'The marked enemy takes the bonus from every hero.',
   ghost: 'Each blow aimed at Sable has this chance to miss her.',
-  flurry: "Sable's swing time is halved while it lasts. Smart auto-cast saves it for bosses and tough foes.",
+  flurry: "Sable's swing time is halved while it lasts.",
   assassin: "Raises the whole party's damage against bosses.",
   pickpocket: 'Multiplies all gold from kills.',
-  blossom: "Deals Sable's damage per second times the seconds shown, as a guaranteed crit. Smart auto-cast uses it in boss fights.",
-  mend: 'Heals every hero by that share of their own max health. Smart auto-cast uses it when the party drops below 55% health.',
+  blossom: "Deals Sable's damage per second times the seconds shown, as a guaranteed crit.",
+  mend: 'Heals every hero by that share of their own max health.',
   tonic: "Raises the whole party's damage.",
   bonesetter: 'Shortens the time a fallen hero stays down, and raises all healing and regen.',
-  salts: 'Only castable when a hero is down. Smart auto-cast uses it as soon as someone falls.',
+  salts: 'Only castable when a hero is down.',
   faith: 'Removes that share of every blow on every hero, on top of Resilience.',
-  bloodlet: 'Multiplies Orrin\'s damage while it lasts. Smart auto-cast saves it for bosses and tough foes.',
+  bloodlet: 'Multiplies Orrin\'s damage while it lasts.',
   sermon: 'Multiplies all experience.',
   plague: 'Every enemy, including bosses, hits for that much less.',
-  sanctuary: 'Halves every blow on the party while it lasts. Smart auto-cast uses it in boss fights or below 60% health.',
+  sanctuary: 'Halves every blow on the party while it lasts.',
   miracle: 'Works once per boss fight, the first time a hero would fall.',
   dice: 'Multiplies all gold from kills.',
   keen: 'Multiplies all experience from kills.',
@@ -597,6 +601,31 @@ const SKILL_HOW = {
   scholar: 'Raises the Embers from each Vow (the Vow opens after stage 200).',
   windfall: 'Counts kills, not time: the next kills pay triple gold and experience.',
 };
+// When an active skill can be cast at all, and when auto-cast fires it.
+const CAST_NEEDS = {
+  shadowstep: 'an enemy in the fight', blossom: 'an enemy in the fight', mark: 'an enemy in the fight', flurry: 'an enemy in the fight',
+  bloodlet: 'an enemy in the fight', volley: 'an enemy in the fight', mend: 'a hero missing health', salts: 'a fallen hero',
+  veil: 'nothing extra', sanctuary: 'nothing extra', fence: 'nothing extra', count: 'nothing extra', windfall: 'nothing extra',
+};
+const SMART_WHEN = {
+  salts: 'as soon as a hero falls',
+  mend: 'when the party drops below 55% health',
+  veil: 'when no Veil or Sanctuary is up and the party is below 45% health (below 80% in a boss fight)',
+  sanctuary: 'when no Veil or Sanctuary is up and the party is below 60% health, or in any boss fight',
+  mark: 'against a boss, or an enemy above 60% health',
+  flurry: 'against a boss, or an enemy above 60% health',
+  bloodlet: 'against a boss, or an enemy above 60% health',
+  blossom: 'in boss fights only',
+  shadowstep: 'whenever it is ready', volley: 'whenever it is ready', count: 'whenever it is ready',
+  fence: 'when Fence the Goods is not already running',
+  windfall: 'when no Windfall is still counting down',
+};
+// The chosen activation requirement in words; Smart uses the skill's own rule above.
+const RULE_TEXT = { always: 'whenever it is ready', boss: 'in boss fights only', tough: 'against a boss, or an enemy above 60% health',
+  hp75: 'when the party is below 75% health', hp50: 'when the party is below 50% health', hp30: 'when the party is below 30% health',
+  mana: 'while mana is above 70%', down: 'when a hero is down' };
+function autoFires(s, id) { const w = L.autoRule(s, id); return w === 'smart' ? SMART_WHEN[id] : RULE_TEXT[w]; }
+const RESERVE_NOTE = 'If any healing or defence skill is on auto-cast, attack and gold skills only auto-cast while 30% of max mana stays in reserve for them.';
 function statHtml(pairs) { return pairs.map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join(''); }
 function deedGoalText(d) {
   if (d.goalText) return d.goalText;
