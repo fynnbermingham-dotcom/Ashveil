@@ -4,7 +4,7 @@
 import { CHAPTERS, BANDS, BOSSES, ENDLESS_PLACE, CHAPTER_STORY } from './world.js';
 export { CHAPTERS, BANDS, BOSSES, ENDLESS_PLACE };
 
-export const VERSION = 3;
+export const VERSION = 4;
 export const TITLE = 'Ashveil';
 
 export const TUNE = {
@@ -22,8 +22,8 @@ export const TUNE = {
   enemyHpGrowth: 1.55,
   lateFrom: 25,                // after Lowgate the curves below take over
   lastFrom: 100,               // and from Highspire on, gentler again
-  enemyHpGrowthLate: 1.20,
-  enemyHitGrowthLate: 1.26,
+  enemyHpGrowthLate: 1.19,
+  enemyHitGrowthLate: 1.255,
   enemyHpGrowthLast: 1.165,
   enemyHitGrowthLast: 1.215,
   goldGrowthLate: 1.30,
@@ -88,16 +88,19 @@ export const UPGRADES = [
   { id: 'dmg', name: 'Damage', desc: 'Harder hits. Every 25 levels the bonus jumps.', baseCost: 6, growth: 1.075, start: 1 },
   { id: 'hp', name: 'Health', desc: 'More health for this hero.', baseCost: 12, growth: 1.11 },
   { id: 'rgn', name: 'Regen', desc: 'Heals this hero a fixed amount every second, in and out of fights.', baseCost: 10, growth: TUNE.regenCostGrowth },
-  { id: 'cc', name: 'Crit Chance', desc: '+1% chance to crit, up to 60%.', baseCost: 40, growth: 1.22, max: 55, fromStage: 50 },
+  { id: 'cc', name: 'Crit Chance', desc: '+1% chance to crit, up to 60%.', baseCost: 6.5e7, growth: 1.446, max: 55, fromStage: 50 },
   // Hidden until Crit Chance is maxed: a crit can become a Killing Blow that hits twice as hard.
-  { id: 'kb', name: 'Killing Blow', desc: 'A crit has a chance to become a Killing Blow: twice the crit damage.', baseCost: 600, growth: 1.24, max: 25, needs: 'cc' },
-  { id: 'cd', name: 'Crit Damage', desc: '+5% crit damage, from 130% up to 300%.', baseCost: 30, growth: 1.18, max: 34, fromStage: 50 },
+  { id: 'kb', name: 'Killing Blow', desc: 'A crit has a chance to become a Killing Blow: twice the crit damage.', baseCost: 1e17, growth: 2.01, max: 25, needs: 'cc', fromStage: 120 },
+  { id: 'cd', name: 'Crit Damage', desc: '+5% crit damage, from 130% up to 300%.', baseCost: 6.5e7, growth: 1.83, max: 34, fromStage: 50 },
   // Hidden until Crit Damage is maxed: each crit Sunders the enemy so every hero hits it harder (10 stacks, reset per enemy).
-  { id: 'sun', name: 'Sunder', desc: 'Each crit cracks the enemy\'s guard: it takes more damage from the whole party, stacking 10 times.', baseCost: 500, growth: 1.24, max: 25, needs: 'cd' },
-  { id: 'res', name: 'Resilience', desc: 'Shrugs off part of every blow, up to 50%.', baseCost: 25, growth: 1.14, max: 30, fromStage: 50 },
+  { id: 'sun', name: 'Sunder', desc: 'Each crit cracks the enemy\'s guard: it takes more damage from the whole party, stacking 10 times.', baseCost: 1e17, growth: 2.01, max: 25, needs: 'cd', fromStage: 120 },
+  { id: 'res', name: 'Resilience', desc: 'Shrugs off part of every blow, up to 50%.', baseCost: 6.5e7, growth: 1.985, max: 30, fromStage: 50 },
   // Hidden until Resilience is maxed: a chance to stop a blow completely.
-  { id: 'blk', name: 'Block', desc: 'Chance to block a blow completely, up to 30%.', baseCost: 400, growth: 1.22, max: 30, needs: 'res' },
+  { id: 'blk', name: 'Block', desc: 'Chance to block a blow completely, up to 30%.', baseCost: 1e17, growth: 1.79, max: 30, needs: 'res', fromStage: 120 },
 ];
+// 1.12 pricing: level 1 costs about one Damage level at the opening stage; the last level costs about
+// one Damage level at the target stage (Crit Chance/Crit Damage/Resilience: 50 -> 120; Killing Blow/
+// Sunder/Block: 120 -> ~190, starting above their parent's last level). growth = (D(target)/D(open))^(1/(max-1)).
 // fromStage: the upgrade opens once you have reached that stage (ever). Before that only Damage, Health and Regen.
 export const MILESTONE_EVERY = 25;
 
@@ -232,6 +235,9 @@ export const STORY = {
   ]},
   rework: { title: 'A harder Lowgate', lines: [
     ['', 'Ashveil was rebuilt after the first test: tougher bosses, five Arms upgrades and ten skills per hero, and Sigils that come from the Vow. Your old run could not carry over, so the oath begins again. Your deeds and their bonuses were kept.'],
+  ]},
+  rebalance112: { title: 'Arms repriced', lines: [
+    ['', 'Crit Chance, Crit Damage and Resilience were far too cheap. They now cost about what Damage costs when they open at stage 50, and are meant to be finished around stage 120. Killing Blow, Sunder and Block open at stage 120 and cost more again. Your levels in these six were set back to zero and the gold you paid for them was returned.'],
   ]},
   vow: { title: 'The Vow of Ash', lines: [
     ['', 'In the ashes of the Pale Throne one ember still glows: the last of the old brotherhood. It whispers an oath: give up what you carry, walk the long road again, and return stronger.'],

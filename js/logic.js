@@ -11,6 +11,7 @@ export function rng(state) { // mulberry32, deterministic per save
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const upg = id => UPGRADES.find(u => u.id === id);
+export const upgDef = upg;
 export const skillDef = id => SKILLS.find(s => s.id === id);
 const sk = (s, id) => s.skills[id] || 0;
 
@@ -50,6 +51,7 @@ export function migrate(s) {
     return fresh;
   }
   if (s.v < 3) migrate3(s);
+  if (s.v < 4) migrate4(s);
   for (const h of Object.keys(s.up || {})) for (const u of UPGRADES) {
     if (s.up[h][u.id] === undefined) s.up[h][u.id] = u.start || 0;
     if (u.max && s.up[h][u.id] > u.max) s.up[h][u.id] = u.max;
@@ -64,6 +66,18 @@ export function migrate(s) {
   }
   s.v = VERSION;
   return s;
+}
+
+// Version 4 (1.12): the stage-50 upgrades and their follow-ups were far too cheap.
+// Their levels go back to 0 and the gold paid for them (at the old prices) comes back.
+const OLD_PRICES = { cc: [40, 1.22], kb: [600, 1.24], cd: [30, 1.18], sun: [500, 1.24], res: [25, 1.14], blk: [400, 1.22] };
+function migrate4(s) {
+  for (const h of Object.keys(s.up || {})) for (const [id, [b, g]] of Object.entries(OLD_PRICES)) {
+    const n = s.up[h][id] || 0;
+    if (n > 0 && HEROES[h]) s.gold = (s.gold || 0) + b * HEROES[h].costMult * (Math.pow(g, n) - 1) / (g - 1);
+    s.up[h][id] = 0;
+  }
+  s.storyQueue = [...(s.storyQueue || []), 'rebalance112'];
 }
 
 // Version 3 (full game): companions join later, skills unlock later and crits are capped.

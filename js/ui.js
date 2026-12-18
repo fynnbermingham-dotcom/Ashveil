@@ -209,7 +209,7 @@ export class UI {
         const maxed = u.max && lvl >= u.max, locked = L.upgradeLocked(s, hh, u.id);
         // follow-up upgrades stay hidden until the upgrade before them is maxed;
         // stage-gated ones show what opens them
-        const byStage = L.stageLocked(s, u.id) && !u.needs;
+        const byStage = L.stageLocked(s, u.id) && (!u.needs || (!L.upgradeLocked(s, hh, u.needs) && s.up[hh][u.needs] >= L.upgDef(u.needs).max));
         setCls(x.r, 'hidden', locked && !byStage);
         setCls(x.r, 'locked', byStage);
         if (byStage) { setText(x.d, `Opens at stage ${u.fromStage}. ${u.desc}`); setText(x.small, 'LOCKED'); setText(x.span, '-'); setDis(x.btn, true); }
@@ -422,7 +422,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.11 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.12 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -467,7 +467,7 @@ export class UI {
   showStory(key) {
     const st = STORY[key]; if (!st) return false;
     const body = $('modalBody');
-    body.innerHTML = `<div class="kicker">${key === 'ending' ? 'Chapter One · End' : key === 'rework' ? 'Update' : 'Chapter One'}</div><h2>${st.title}</h2>` +
+    body.innerHTML = `<div class="kicker">${key === 'ending' ? 'Chapter One · End' : (key === 'rework' || key === 'rebalance112') ? 'Update' : 'Chapter One'}</div><h2>${st.title}</h2>` +
       st.lines.map(([who, text]) => who ? `<div class="line"><span class="sp ${spClass(who)}">${who}</span>${esc(text)}</div>` : `<div class="line narr">${esc(text)}</div>`).join('');
     setText($('modalNext'), 'Continue');
     $('modal').classList.remove('hidden');
