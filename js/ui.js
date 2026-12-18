@@ -258,7 +258,7 @@ export class UI {
         else if (r === 0) desc = d.desc(1);
         else if (r < d.max) desc = d.desc(r) + ' Next rank: ' + d.desc(r + 1);
         else desc = d.desc(r);
-        if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.`;
+        if (open && d.active) desc += ` Costs ${d.mana}% of your mana. Cooldown ${d.cd}s.` + (CAST_NEEDS[d.id] !== 'nothing extra' ? ` Needs ${CAST_NEEDS[d.id]}.` : '') + ` Auto-cast: ${AUTO_WHEN[d.id]}.`;
         setText(x.dd, desc);
         setText(x.btn.querySelector('small'), !open ? 'LOCKED' : r >= d.max ? 'MAX' : 'LEARN');
         { const c = L.nextSkillCost(s, d.id); setText(x.btn.querySelector('span'), r >= d.max ? '' : c + (c === 1 ? ' pt' : ' pts')); }
@@ -426,7 +426,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.14 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.15 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -525,9 +525,15 @@ export class UI {
       pairs.push(['Mana', d.mana + '% of max mana'], ['Cooldown', d.cd + 's']);
       pairs.push(['Auto-cast', s.autoOwned[id] ? (s.auto[id] ? 'owned, on' : 'owned, off') : 'buy once for ' + fmt(L.autoCost(id)) + ' gold']);
     }
+    const reqs = [`reach stage ${d.unlock}`];
+    if (d.who !== 'sable') reqs.unshift(`${HNAME[d.who]} in the party`);
+    reqs.push('at least rank 1');
+    if (d.active) reqs.push(`${d.mana}% of max mana`, 'cooldown finished', `${HNAME[d.who]} standing`, 'party not recovering from a fall', CAST_NEEDS[id] === 'nothing extra' ? '' : CAST_NEEDS[id]);
+    pairs.push(['Needs', reqs.filter(Boolean).join(', ')]);
+    if (d.active) pairs.push(['Auto-cast fires', 'during a fight, ' + AUTO_WHEN[id]]);
     const notes = [];
     if (SKILL_HOW[id]) notes.push(SKILL_HOW[id]);
-    if (d.active) notes.push('Mana refills ' + Math.round(T.manaRegenPct * 100) + '% of max every second.');
+    if (d.active) notes.push('Mana refills ' + Math.round(T.manaRegenPct * 100) + '% of max every second.', RESERVE_NOTE);
     if (!open) notes.push(L.heroActive(s, d.who) ? `Unlocks at stage ${d.unlock}.` : `${JOIN[d.who]} Then reach stage ${d.unlock}.`);
     this.showInfo('Skill · ' + HNAME[d.who], d.name, d.desc(Math.max(1, r)), pairs, notes);
   }
@@ -561,25 +567,25 @@ function describe(s, hh, id, lvl, next) {
 }
 // What each skill does in detail, beyond its one-line description.
 const SKILL_HOW = {
-  shadowstep: "Deals Sable's damage per second times the seconds shown, in one hit. Auto-cast uses it whenever mana is spare.",
+  shadowstep: "Deals Sable's damage per second times the seconds shown, in one hit.",
   fangs: 'Each of Sable\'s strikes rolls for it. The second hit deals the same damage as the first, crit included.',
-  veil: 'Every blow on the party is avoided while it lasts. Auto-cast uses it when health is low, or below 80% in a boss fight.',
+  veil: 'Every blow on the party is avoided while it lasts.',
   bleed: "Multiplies Sable's own damage only.",
-  mark: 'The marked enemy takes the bonus from every hero. Auto-cast saves it for bosses and tough foes.',
+  mark: 'The marked enemy takes the bonus from every hero.',
   ghost: 'Each blow aimed at Sable has this chance to miss her.',
-  flurry: "Sable's swing time is halved while it lasts. Auto-cast saves it for bosses and tough foes.",
+  flurry: "Sable's swing time is halved while it lasts.",
   assassin: "Raises the whole party's damage against bosses.",
   pickpocket: 'Multiplies all gold from kills.',
-  blossom: "Deals Sable's damage per second times the seconds shown, as a guaranteed crit. Auto-cast uses it in boss fights.",
-  mend: 'Heals every hero by that share of their own max health. Auto-cast uses it when the party drops below 55% health.',
+  blossom: "Deals Sable's damage per second times the seconds shown, as a guaranteed crit.",
+  mend: 'Heals every hero by that share of their own max health.',
   tonic: "Raises the whole party's damage.",
   bonesetter: 'Shortens the time a fallen hero stays down, and raises all healing and regen.',
-  salts: 'Only castable when a hero is down. Auto-cast uses it as soon as someone falls.',
+  salts: 'Only castable when a hero is down.',
   faith: 'Removes that share of every blow on every hero, on top of Resilience.',
-  bloodlet: 'Multiplies Orrin\'s damage while it lasts. Auto-cast saves it for bosses and tough foes.',
+  bloodlet: 'Multiplies Orrin\'s damage while it lasts.',
   sermon: 'Multiplies all experience.',
   plague: 'Every enemy, including bosses, hits for that much less.',
-  sanctuary: 'Halves every blow on the party while it lasts. Auto-cast uses it in boss fights or below 60% health.',
+  sanctuary: 'Halves every blow on the party while it lasts.',
   miracle: 'Works once per boss fight, the first time a hero would fall.',
   dice: 'Multiplies all gold from kills.',
   keen: 'Multiplies all experience from kills.',
@@ -592,6 +598,26 @@ const SKILL_HOW = {
   scholar: 'Raises the Embers from each Vow (the Vow opens after stage 200).',
   windfall: 'Counts kills, not time: the next kills pay triple gold and experience.',
 };
+// When an active skill can be cast at all, and when auto-cast fires it.
+const CAST_NEEDS = {
+  shadowstep: 'an enemy in the fight', blossom: 'an enemy in the fight', mark: 'an enemy in the fight', flurry: 'an enemy in the fight',
+  bloodlet: 'an enemy in the fight', volley: 'an enemy in the fight', mend: 'a hero missing health', salts: 'a fallen hero',
+  veil: 'nothing extra', sanctuary: 'nothing extra', fence: 'nothing extra', count: 'nothing extra', windfall: 'nothing extra',
+};
+const AUTO_WHEN = {
+  salts: 'as soon as a hero falls',
+  mend: 'when the party drops below 55% health',
+  veil: 'when no Veil or Sanctuary is up and the party is below 45% health (below 80% in a boss fight)',
+  sanctuary: 'when no Veil or Sanctuary is up and the party is below 60% health, or in any boss fight',
+  mark: 'against a boss, or an enemy above 60% health',
+  flurry: 'against a boss, or an enemy above 60% health',
+  bloodlet: 'against a boss, or an enemy above 60% health',
+  blossom: 'in boss fights only',
+  shadowstep: 'whenever it is ready', volley: 'whenever it is ready', count: 'whenever it is ready',
+  fence: 'when Fence the Goods is not already running',
+  windfall: 'when no Windfall is still counting down',
+};
+const RESERVE_NOTE = 'If any healing or defence skill is on auto-cast, attack and gold skills only auto-cast while 30% of max mana stays in reserve for them.';
 function statHtml(pairs) { return pairs.map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join(''); }
 function deedGoalText(d) {
   if (d.goalText) return d.goalText;
