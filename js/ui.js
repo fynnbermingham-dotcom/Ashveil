@@ -1,7 +1,7 @@
 // HTML interface: HUD, stage bar, skill buttons, tab panels, story and away sheets.
 // DOM is built once per tab; update() only changes text and classes, so taps never get lost.
 import * as L from './logic.js';
-import { UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, HEROES, DEEDS, STORY, TUNE as T, TIPS, BOSSES } from './data.js';
+import { UPGRADES, SKILLS, SIGIL_USES, SIGIL_MAX_RANK, SKINS, HEROES, DEEDS, STORY, TUNE as T, TIPS, BOSSES, CHAPTERS } from './data.js';
 import { fmt, fmtTime } from './format.js';
 import { paintIcons } from './icons.js';
 import { exportCode, importCode, wipe } from './save.js';
@@ -128,6 +128,7 @@ export class UI {
 
   // ---------- 5 Hz update ----------
   update(force) {
+    if (this.bossSceneStage && this.s.stage !== this.bossSceneStage) this.hideBossScene(); // the fight is over (won, fallen back or left)
     const s = this.s;
     setText($('gold'), fmt(Math.floor(s.gold)));
     setText($('sigils'), s.sigils);
@@ -427,7 +428,7 @@ export class UI {
       <div class="card"><h3>Start over</h3><p>Erases everything, backups too. Copy your code first if you might want it back.</p>
         <button class="big" id="wipe"><div class="hold"></div><span>Hold 3 seconds to erase</span></button></div>
       ${SOUNDTRACK ? `<div class="card credits"><h3>Music</h3><p>Music the game doesn't make itself as it plays:</p>${CREDITS.map(c => `<p class="credit">${c}</p>`).join('')}</div>` : ''}
-      <p class="note">Ashveil 1.16 · an original game made for henk.</p>
+      <p class="note">Ashveil 1.17 · an original game made for henk.</p>
     </div>`);
     el.querySelectorAll('.toggle').forEach(t => t.querySelector('.sw').addEventListener('click', () => {
       const k = t.dataset.k, st = this.s;
@@ -472,15 +473,27 @@ export class UI {
   showStory(key) {
     const st = STORY[key]; if (!st) return false;
     const body = $('modalBody');
-    body.innerHTML = `<div class="kicker">${key === 'ending' ? 'Chapter One · End' : (key === 'rework' || key === 'rebalance112') ? 'Update' : 'Chapter One'}</div><h2>${st.title}</h2>` +
+    body.innerHTML = `<div class="kicker">${storyKicker(key, this.s)}</div><h2>${st.title}</h2>` +
       st.lines.map(([who, text]) => who ? `<div class="line"><span class="sp ${spClass(who)}">${who}</span>${esc(text)}</div>` : `<div class="line narr">${esc(text)}</div>`).join('');
     setText($('modalNext'), 'Continue');
     $('modal').classList.remove('hidden');
     return true;
   }
+  // Boss scenes play over the top of the panel while the fight starts (henk, 1.17)
+  showBossScene(key) {
+    const st = STORY[key]; if (!st) return false;
+    const el = $('bossScene');
+    el.querySelector('.bsBody').innerHTML = `<div class="kicker">${storyKicker(key, this.s)}</div><h2>${st.title}</h2>` +
+      st.lines.map(([who, text]) => who ? `<div class="line"><span class="sp ${spClass(who)}">${who}</span>${esc(text)}</div>` : `<div class="line narr">${esc(text)}</div>`).join('');
+    el.scrollTop = 0; el.classList.remove('hidden');
+    this.bossSceneStage = +key.slice(4);
+    if (!el._wired) { el._wired = true; el.querySelector('.x').addEventListener('click', () => { A.play('ui'); this.hideBossScene(); }); }
+    return true;
+  }
+  hideBossScene() { $('bossScene').classList.add('hidden'); this.bossSceneStage = 0; }
   showAway(r) {
     const body = $('modalBody');
-    body.innerHTML = `<div class="kicker">While you were away</div><h2>${fmtTime(r.seconds)} passed in Lowgate</h2>
+    body.innerHTML = `<div class="kicker">While you were away</div><h2>${fmtTime(r.seconds)} passed in ${esc(L.placeOf(r.stageTo))}</h2>
       <dl class="away"><dt>Gold</dt><dd>+${fmt(r.gold)}</dd><dt>Foes slain</dt><dd>${fmt(r.kills)}</dd><dt>Levels</dt><dd>+${r.levels}</dd>
       <dt>Stage</dt><dd>${r.stageFrom} → ${r.stageTo}</dd>${r.falls ? `<dt>Falls</dt><dd>${r.falls}</dd>` : ''}</dl>
       <p class="note">Worked out with the same rules as live play. Nothing was lost.</p>`;
@@ -624,7 +637,19 @@ function deedGoalText(d) {
   if (d.goalText) return d.goalText;
   const n = fmt(d.goal);
   return { kills: `Slay ${n} foes`, bossKills: d.goal === 1 ? 'Defeat a boss' : `Defeat ${n} bosses`, falls: 'Fall in battle once',
-    bladeLvl: `Sable's Damage to level ${n}`, healed: `Heal ${n} health`, awayReturns: 'Come back after time away', vows: 'Take the Vow of Ash', chapters: 'Finish Chapter One' }[d.stat] || '';
+    bladeLvl: `Sable's Damage to level ${n}`, healed: `Heal ${n} health`, awayReturns: 'Come back after time away', vows: 'Take the Vow of Ash', chapters: `Finish Chapter ${CH_WORD[d.goal]}: ${(CHAPTERS[d.goal - 1] || {}).name}` }[d.stat] || '';
+}
+// The small line above a story sheet: which chapter it belongs to (1.17: it always said Chapter One)
+const CH_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+const STORY_STAGE = { orrin: 6, orrinJoined: 10, ending: 25, wrenJoined: 30, finale: 200, vow: 200 };
+function storyKicker(key, s) {
+  if (key === 'rework' || key.startsWith('rebalance')) return 'Update';
+  let m;
+  if ((m = /^ch(\d)(end)?$/.exec(key))) return `Chapter ${CH_WORD[+m[1]]}${m[2] ? ' · End' : ''}`;
+  const st = (m = /^boss(\d+)$/.exec(key)) ? +m[1] : STORY_STAGE[key] ?? s.stage;
+  const ch = L.chapterOf(st);
+  if (!ch) return 'The Endless Night';
+  return `Chapter ${CH_WORD[ch.n]}${key === 'ending' || key === 'finale' ? ' · End' : m ? ' · Stage ' + st : ''}`;
 }
 function spClass(who) { return who === 'Orrin' ? 'orrin' : who === 'Wren' ? 'wren' : who === 'Sable' ? '' : 'foe'; }
 function esc(t) { return t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
