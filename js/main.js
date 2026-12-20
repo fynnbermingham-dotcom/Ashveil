@@ -1,7 +1,7 @@
 // Boot, fixed-step loop, input, saving and offline catch-up.
 import * as L from './logic.js';
 import { TUNE as T, DEEDS, SKILLS } from './data.js';
-import { Renderer, W, H } from './render.js';
+import { Renderer, W, H, PXU } from './render.js';
 import { UI } from './ui.js';
 import { save, load, askPersist } from './save.js';
 import * as A from './audio.js';
@@ -38,8 +38,12 @@ function fit() {
   const avail = Math.min(window.innerWidth, 480);
   const dpr = window.devicePixelRatio || 1;
   // fill the width, snapped to whole device pixels; cap the height so the menus keep room
-  let scale = Math.min(avail / W, window.innerHeight * 0.38 / H);
-  scale = Math.max(1, Math.floor(scale * dpr) / dpr);
+  let raw = Math.min(avail / W, window.innerHeight * 0.38 / H);
+  // Best: every canvas pixel covers a whole number of device pixels, so no pixel is drawn wider than
+  // its neighbour (iPhone 14: 2 pt per unit = 6 device px = exactly 1 canvas px each).
+  let scale = Math.floor(raw * dpr / PXU) * PXU / dpr;
+  // If that would shrink the scene a lot (some 2x screens), fall back to whole device pixels per unit.
+  if (scale < raw * 0.8) scale = Math.max(1, Math.floor(raw * dpr) / dpr);
   canvas.style.width = W * scale + 'px'; canvas.style.height = H * scale + 'px';
   wrap.style.height = H * scale + 'px';
   game.scale = scale;

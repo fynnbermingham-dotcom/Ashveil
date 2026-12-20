@@ -689,12 +689,13 @@ function shafts(x, th, moon, r) {
 }
 
 export function buildFog(color) {
-  const c = makeCanvas(W * 2, 24), x = c.getContext('2d');
+  // 3 px per unit (1.16): drawn 2W x 24 units, so the dither is finer on the sharper canvas
+  const F = 3, c = makeCanvas(W * 2 * F, 24 * F), x = c.getContext('2d');
   const r = seeded(7);
   x.fillStyle = color;
-  for (let y = 0; y < 24; y++) for (let px = 0; px < W * 2; px++) {
-    const n = Math.sin(px * 0.05 + Math.sin(px * 0.013) * 3) * 0.5 + 0.5;
-    const v = n * (1 - Math.abs(y - 12) / 12);
+  for (let y = 0; y < 24 * F; y++) for (let px = 0; px < W * 2 * F; px++) {
+    const n = Math.sin(px / F * 0.05 + Math.sin(px / F * 0.013) * 3) * 0.5 + 0.5;
+    const v = n * (1 - Math.abs(y / F - 12) / 12);
     if (BAYER[(y % 4) * 4 + (px % 4)] < v * 7 && r() < 0.9) x.fillRect(px, y, 1, 1);
   }
   return c;
