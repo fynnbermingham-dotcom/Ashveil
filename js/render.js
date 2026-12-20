@@ -5,24 +5,28 @@ import { maxHp, isBoss, heroActive, themeOf } from './logic.js';
 import { fmt } from './format.js';
 
 const HERO_X = { wren: 15, orrin: 36, sable: 58 }, ENEMY_X = 134;
+// Canvas pixels per scene unit. 6 is the smallest size every art layer maps onto in whole pixels:
+// backgrounds and enemies are drawn at 2 px per unit, heroes at 6, text and particles at 1.
+export const PXU = 6;
 
 import { THEMES, buildBackground, buildFog, W, H, GROUND } from './scenery.js';
 export { W, H, GROUND };
 
 // A soft light sprite for flickering lamps, one per lamp colour.
 const glowCache = new Map();
-function lampGlow(color) {
-  if (glowCache.has(color)) return glowCache.get(color);
-  const n = 28, c = makeCanvas(n, n), x = c.getContext('2d');
+function lampGlow(color, n = 28) {
+  const key = color + n;
+  if (glowCache.has(key)) return glowCache.get(key);
+  const c = makeCanvas(n, n), x = c.getContext('2d');
   const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   x.fillStyle = color;
   for (let y = 0; y < n; y++) for (let i = 0; i < n; i++) { const d = Math.hypot(i - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2); if (d < 1 && B[(y % 4) * 4 + (i % 4)] < (1 - d) * 14) x.fillRect(i, y, 1, 1); }
-  glowCache.set(color, c); return c;
+  glowCache.set(key, c); return c;
 }
 
-export function heroSprite(s, h) {
+export function heroSprite(s, h, pose) {
   const k = SKINS.find(x => x.id === (s.skin && s.skin[h])) || SKINS.find(x => x.id === h);
-  const sp = sprite(h, null, null, k.map);
+  const sp = sprite(h, null, null, k.map, pose);
   if (k.aura) sp.aura = k.aura;
   return sp;
 }
@@ -35,10 +39,10 @@ class Pool {
 export class Renderer {
   constructor(canvas) {
     this.c = canvas; this.x = canvas.getContext('2d');
-    this.c.width = W * 2; this.c.height = H * 2; this.x.imageSmoothingEnabled = false;
+    this.c.width = W * PXU; this.c.height = H * PXU; this.x.imageSmoothingEnabled = false;
     this.bg = new Map(); this.fog = new Map();
     this.t = 0; this.freeze = 0; this.trauma = 0; this.shakeOn = true;
-    this.anim = { sable: { lunge: 0, hurt: 0 }, orrin: { lunge: 0, hurt: 0 }, wren: { lunge: 0, hurt: 0 }, enemy: { lunge: 0, hurt: 0, enter: 0 } };
+    this.anim = { sable: { lunge: 0, hurt: 0, atk: 9 }, orrin: { lunge: 0, hurt: 0, atk: 9 }, wren: { lunge: 0, hurt: 0, atk: 9 }, enemy: { lunge: 0, hurt: 0, enter: 0 } };
     this.dying = null; this.step = 0; this.shadowstep = 0;
     this.nums = new Pool(28, () => ({ on: false }));
     this.sparks = new Pool(80, () => ({ on: false }));
@@ -72,7 +76,7 @@ export class Renderer {
     for (const e of evs) {
       switch (e.t) {
         case 'swing': {
-          const a = this.anim[e.who]; a.lunge = 1;
+          const a = this.anim[e.who]; a.lunge = 1; a.atk = 0;
           this.anim.enemy.hurt = 0.1;
           this.num(fmt(e.dmg) + (e.kb ? '!!' : e.crit ? '!' : ''), ENEMY_X - 6 + Math.random() * 12, ey - 6, e.kb ? '#ff5a3a' : e.crit ? PAL.O : e.who === 'orrin' ? '#c9a88a' : e.who === 'wren' ? '#a8b888' : PAL.b, e.crit);
           this.spark(ENEMY_X - 6, ey + 6, e.kb ? PAL.R : e.crit ? PAL.O : PAL.w, e.kb ? 16 : e.crit ? 10 : 4, e.kb ? 60 : 40);
@@ -150,13 +154,13 @@ export class Renderer {
     const ox = Math.round((Math.sin(this.t * 61) + Math.sin(this.t * 37)) * 0.5 * sh), oy = Math.round(Math.sin(this.t * 53) * sh * 0.6);
     this.push = Math.max(0, (this.push || 0) - dt * 0.45);
     const p = this.push > 0 ? Math.sin(Math.min(1, this.push) * Math.PI) : 0;
-    const S = 2 * (1 + 0.07 * p), fx = 110, fy = 70;
-    x.setTransform(S, 0, 0, S, Math.round(2 * fx - S * fx) + ox * 2, Math.round(2 * fy - S * fy) + oy * 2);
+    const S = PXU * (1 + 0.07 * p), fx = 110, fy = 70;
+    x.setTransform(S, 0, 0, S, Math.round(PXU * fx - S * fx) + ox * PXU, Math.round(PXU * fy - S * fy) + oy * PXU);
     x.imageSmoothingEnabled = false;
     const bgp = this.bg.get(th);
     x.drawImage(bgp.img, 0, 0, W, H);
     // lamps breathe and flicker
-    const lg = lampGlow(THEMES[th].win);
+    const lg = lampGlow(THEMES[th].win, 42); // 3 px per unit: a finer dither than the old 1 px per unit
     x.globalCompositeOperation = 'lighter';
     for (let i = 0; i < bgp.lamps.length; i++) {
       const [lx, ly] = bgp.lamps[i];
@@ -166,19 +170,31 @@ export class Renderer {
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     // drifting fog behind actors
     const fog = this.fog.get(th), fogx = -((this.t * 4) % W);
-    x.globalAlpha = 0.22; x.drawImage(fog, fogx, GROUND - 30); x.drawImage(fog, fogx + W * 2, GROUND - 30); x.globalAlpha = 1;
+    x.globalAlpha = 0.22; x.drawImage(fog, fogx, GROUND - 30, W * 2, 24); x.drawImage(fog, fogx + W * 2, GROUND - 30, W * 2, 24); x.globalAlpha = 1;
 
+    // weather falls behind the fighters, so rain never crosses a face (1.16)
+    this.drawWeather(dt, THEMES[th].fx);
     // party
     const veil = s.buff.veil > 0 || s.buff.sanctuary > 0;
     const allDown = s.recover > 0;
-    if (heroActive(s, 'wren')) this.drawActor('wren', heroSprite(s, 'wren'), HERO_X.wren, dt, false, veil, allDown || s.heroes.wren.down > 0);
-    if (heroActive(s, 'orrin')) this.drawActor('orrin', heroSprite(s, 'orrin'), HERO_X.orrin, dt, false, veil, allDown || s.heroes.orrin.down > 0);
+    // Attack poses: wind-up just before the swing lands, then a fast smear, then the hit pose held a moment.
+    const pose = h => {
+      const a = this.anim[h]; a.atk += dt;
+      if (allDown || s.heroes[h].down > 0) return 'idle';
+      if (a.atk < 0.07) return 'smear';
+      if (a.atk < 0.24) return 'hit';
+      if (s.enemy && s.swing && s.swing[h] < 0.14) return 'windup';
+      return 'idle';
+    };
+    const pw = pose('wren'), po = pose('orrin'), ps = pose('sable');
+    if (heroActive(s, 'wren')) this.drawActor('wren', heroSprite(s, 'wren', pw), HERO_X.wren, dt, false, veil, allDown || s.heroes.wren.down > 0);
+    if (heroActive(s, 'orrin')) this.drawActor('orrin', heroSprite(s, 'orrin', po), HERO_X.orrin, dt, false, veil, allDown || s.heroes.orrin.down > 0);
     if (this.shadowstep > 0) {
       this.shadowstep -= dt;
-      const sp = heroSprite(s, 'sable');
-      x.drawImage(flipCache(sp), ENEMY_X + 12 - sp.w / 2, GROUND - sp.h, sp.w, sp.h);
-    } else this.drawActor('sable', heroSprite(s, 'sable'), HERO_X.sable, dt, false, veil, allDown || s.heroes.sable.down > 0);
-    if (s.buff.flurry > 0 && Math.floor(this.t * 12) % 2 === 0) { x.globalAlpha = 0.3; x.drawImage(heroSprite(s, 'sable').img, HERO_X.sable - 14, GROUND - 24, 20, 24); x.globalAlpha = 1; }
+      const sp = heroSprite(s, 'sable', 'hit');
+      x.drawImage(flipCache(sp), ENEMY_X + 12 - (sp.w - sp.ax), GROUND - sp.h, sp.w, sp.h);
+    } else this.drawActor('sable', heroSprite(s, 'sable', ps), HERO_X.sable, dt, false, veil, allDown || s.heroes.sable.down > 0);
+    if (s.buff.flurry > 0 && Math.floor(this.t * 12) % 2 === 0) { const sp = heroSprite(s, 'sable', 'smear'); x.globalAlpha = 0.3; x.drawImage(sp.img, HERO_X.sable - 4 - sp.ax, GROUND - sp.h, sp.w, sp.h); x.globalAlpha = 1; }
 
     // enemy
     const e = s.enemy;
@@ -207,12 +223,11 @@ export class Renderer {
 
     // particles
     this.drawSmoke(dt); this.drawSparks(dt); this.drawCoins(dt);
-    this.drawWeather(dt, THEMES[th].fx);
     // fog in front, very faint
-    x.globalAlpha = 0.1; x.drawImage(fog, -((this.t * 7) % W) - 40, GROUND - 14); x.globalAlpha = 1;
+    x.globalAlpha = 0.1; x.drawImage(fog, -((this.t * 7) % W) - 40, GROUND - 14, W * 2, 24); x.globalAlpha = 1;
     this.drawNums(dt);
 
-    x.setTransform(2, 0, 0, 2, 0, 0);
+    x.setTransform(PXU, 0, 0, PXU, 0, 0);
     // HUD inside the scene: boss bar and party bar
     if (e && e.boss) {
       this.bar(20, 4, W - 40, e.hp / e.maxHp, PAL.R, true);
@@ -232,7 +247,7 @@ export class Renderer {
 
   // Hollow Saint skins: a soft inner fire and embers drifting up from the hero
   drawAura(color, cx, dt) {
-    const x = this.x, g = lampGlow(color), pulse = 0.35 + 0.15 * Math.sin(this.t * 2.4 + cx);
+    const x = this.x, g = lampGlow(color, 84), pulse = 0.35 + 0.15 * Math.sin(this.t * 2.4 + cx);
     x.globalCompositeOperation = 'lighter'; x.globalAlpha = pulse;
     x.drawImage(g, Math.round(cx - 14), GROUND - 26, 28, 28);
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
@@ -250,12 +265,17 @@ export class Renderer {
     a.lunge = Math.max(0, a.lunge - dt * 6); a.hurt = Math.max(0, a.hurt - dt);
     if (a.enter !== undefined) a.enter = Math.max(0, a.enter - dt * 4);
     const dir = flip ? -1 : 1;
-    const lunge = Math.round(Math.sin(a.lunge * Math.PI) * 6) * dir;
+    // positions snap to thirds of a unit (2 canvas pixels), so motion is smoother than whole units
+    const q = v => Math.round(v * 3) / 3;
+    const lunge = q(Math.sin(a.lunge * Math.PI) * (sp.ax ? 3 : 6)) * dir; // heroes move less: their poses carry the swing
     const enter = a.enter ? Math.round(a.enter * a.enter * 24) : 0;
-    const bob = Math.round((Math.sin(this.t * 3 + cx) + 1) * 0.5);
-    const px = Math.round(cx - sp.w / 2 + lunge + enter), py = GROUND - sp.h + bob - (down ? -4 : 0);
+    const bob = q((Math.sin(this.t * 3 + cx) + 1) * 0.5);
+    // during hitstop the struck enemy shudders by a third of a unit
+    const jit = this.freeze > 0 && key === 'enemy' ? (Math.floor(performance.now() / 34) % 2 ? 1 / 3 : -1 / 3) : 0;
+    const ax = sp.ax ?? sp.w / 2, body = sp.ax ? 15 : sp.w;
+    const px = q(cx - ax + lunge + enter + jit), py = GROUND - sp.h + bob - (down ? -4 : 0);
     // contact shadow
-    x.globalAlpha = 0.45; x.fillStyle = '#000'; x.fillRect(Math.round(cx - sp.w / 3), GROUND - 1, Math.round(sp.w * 2 / 3), 2); x.globalAlpha = 1;
+    x.globalAlpha = 0.45; x.fillStyle = '#000'; x.fillRect(Math.round(cx - body / 3), GROUND - 1, Math.round(body * 2 / 3), 2); x.globalAlpha = 1;
     if (veil || down) x.globalAlpha = down ? 0.35 : 0.55;
     x.drawImage(flip ? flipCache(sp) : sp.img, px, py, sp.w, sp.h);
     if (a.hurt > 0.04) { x.globalAlpha = Math.min(0.7, (a.hurt - 0.04) * 12); x.drawImage(flip ? flipCache(sp, false, true) : sp.flash, px, py, sp.w, sp.h); }
@@ -276,7 +296,7 @@ export class Renderer {
       p.life += dt; if (p.life > p.max) { p.on = false; continue; }
       p.vy += (p.float ? -8 : 120) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.float) x.globalAlpha = 1 - p.life / p.max;
-      x.fillStyle = p.color; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); x.globalAlpha = 1;
+      x.fillStyle = p.color; x.fillRect(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, 0.5, 0.5); x.globalAlpha = 1;
     }
   }
   drawSmoke(dt) {
@@ -323,7 +343,7 @@ export class Renderer {
         p.y += 140 * p.v * dt; p.x -= 30 * p.v * dt;
         if (p.y > GROUND + 4) { p.y = -4; p.x = Math.random() * (W + 30); }
         if (p.x < -4) p.x += W + 8;
-        x.fillStyle = p.v > 1.2 ? '#6c7690' : '#454d63'; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 3);
+        x.fillStyle = p.v > 1.2 ? '#6c7690' : '#454d63'; x.fillRect(Math.round(p.x * 3) / 3, Math.round(p.y * 3) / 3, 1 / 3, 2.5); // thin streaks
       } else if (kind === 'embers') {
         p.y -= 14 * p.v * dt; p.x += Math.sin(this.t * 2 + p.v * 10) * 6 * dt;
         if (p.y < -2) { p.y = GROUND + 2; p.x = Math.random() * W; }

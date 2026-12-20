@@ -189,21 +189,21 @@ export const SIGIL_MAX_RANK = 25;
 // Each maps sprite palette letters to new colours.
 export const SKINS = [
   { id: 'sable', who: 'sable', name: 'Quiet Hand', vows: 0, map: {} },
-  { id: 'ashen', who: 'sable', name: 'Ashen Oath', vows: 1, map: { c: '#4a4650', C: '#7a7482', R: '#e8e0cc', r: '#9a9286' } },
-  { id: 'crimson', who: 'sable', name: 'Red Widow', vows: 2, map: { c: '#4a1216', C: '#7c1a1d', R: '#ecc96a', r: '#b88a2e' } },
-  { id: 'gloom', who: 'sable', name: 'Gloomwater', vows: 3, map: { c: '#173430', C: '#2f5552', R: '#bfe8d8', r: '#7fa39a', M: '#bfe8d8' } },
-  { id: 'gilded', who: 'sable', name: 'Gilded Knife', vows: 5, map: { c: '#2a2010', C: '#6e5420', R: '#ecc96a', r: '#b88a2e', M: '#fff0b0', m: '#ecc96a' } },
+  { id: 'ashen', who: 'sable', name: 'Ashen Oath', vows: 1, map: { c: '#4a4650', C: '#7a7482', R: '#e8e0cc', r: '#9a9286' , T: '#efe6cf', G: '#e8e0cc', X: '#f4f0e8', W: '#f4f0e8', _f: ['feathers'] } },
+  { id: 'crimson', who: 'sable', name: 'Red Widow', vows: 2, map: { c: '#4a1216', C: '#7c1a1d', R: '#ecc96a', r: '#b88a2e' , T: '#ecc96a', G: '#ff4a3a', X: '#2a0a0c', W: '#ff6a5a', Y: '#ffd0c0', _f: ['veil'] } },
+  { id: 'gloom', who: 'sable', name: 'Gloomwater', vows: 3, map: { c: '#173430', C: '#2f5552', R: '#bfe8d8', r: '#7fa39a', M: '#bfe8d8' , T: '#7fa39a', G: '#bfe8d8', X: '#8fd0c8', W: '#bfe8d8', _f: ['drips'] } },
+  { id: 'gilded', who: 'sable', name: 'Gilded Knife', vows: 5, map: { c: '#2a2010', C: '#6e5420', R: '#ecc96a', r: '#b88a2e', M: '#fff0b0', m: '#ecc96a' , T: '#fff0b0', G: '#ff4a3a', X: '#ecc96a', W: '#ffe08a', Y: '#fffbe0', _f: ['goldmask'] } },
   { id: 'orrin', who: 'orrin', name: 'Defrocked', vows: 0, map: {} },
-  { id: 'plague', who: 'orrin', name: 'Plague Robes', vows: 1, map: { u: '#1f2a1e', U: '#3a4a36', o: '#8fd0a8', b: '#6d8a3f', w: '#9ab070' } },
-  { id: 'bishop', who: 'orrin', name: 'Stolen Vestments', vows: 2, map: { u: '#a89f88', U: '#e8e0cc', o: '#b8322a', b: '#ecc96a' } },
-  { id: 'gravedig', who: 'orrin', name: 'Gravedigger', vows: 4, map: { u: '#262230', U: '#3c3747', o: '#8d93a0', b: '#6c6575', w: '#8d93a0' } },
+  { id: 'plague', who: 'orrin', name: 'Plague Robes', vows: 1, map: { u: '#1f2a1e', U: '#3a4a36', o: '#8fd0a8', b: '#6d8a3f', w: '#9ab070' , T: '#6d8a3f', G: '#c8e070', X: '#2a2620', Z: '#14120e', W: '#c8e070', _f: ['beak', 'lantern'] } },
+  { id: 'bishop', who: 'orrin', name: 'Stolen Vestments', vows: 2, map: { u: '#a89f88', U: '#e8e0cc', o: '#b8322a', b: '#ecc96a' , T: '#ecc96a', G: '#ecc96a', X: '#b8322a', W: '#fff0b0', _f: ['mitre', 'robeband'] } },
+  { id: 'gravedig', who: 'orrin', name: 'Gravedigger', vows: 4, map: { u: '#262230', U: '#3c3747', o: '#8d93a0', b: '#6c6575', w: '#8d93a0' , T: '#6c6575', G: '#ecc96a', W: '#cfc4ab', _f: ['shovel', 'lantern'] } },
   { id: 'wren', who: 'wren', name: 'Scavenger', vows: 0, map: {} },
-  { id: 'fenrat', who: 'wren', name: 'Fen Rat', vows: 1, map: { v: '#1d3634', V: '#2f5552', o: '#8fd0a8' } },
-  { id: 'coinqueen', who: 'wren', name: 'Coin Queen', vows: 3, map: { v: '#5a1c22', V: '#7c2a30', o: '#ecc96a', M: '#ecc96a' } },
+  { id: 'fenrat', who: 'wren', name: 'Fen Rat', vows: 1, map: { v: '#1d3634', V: '#2f5552', o: '#8fd0a8' , T: '#8fd0a8', G: '#8fd0a8', X: '#5a4e48', Z: '#1d2a1d', _f: ['patches', 'tail', 'ears'] } },
+  { id: 'coinqueen', who: 'wren', name: 'Coin Queen', vows: 3, map: { v: '#5a1c22', V: '#7c2a30', o: '#ecc96a', M: '#ecc96a' , T: '#ecc96a', G: '#ff4a3a', X: '#ecc96a', W: '#ffe08a', _f: ['coins', 'crown'] } },
   // Hollow Saint: only from the deed of the same name. Bone-white and black, burning from inside, trailing embers.
-  { id: 'saint_sable', who: 'sable', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { c: '#0e0c10', C: '#24202a', R: '#ffd27a', r: '#ff7a2a', M: '#fff6dc', m: '#ffd27a', n: '#e8e0cc', N: '#b8ae9a', E: '#ff5a1a' } },
-  { id: 'saint_orrin', who: 'orrin', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { u: '#0e0c10', U: '#24202a', o: '#ff7a2a', b: '#ffd27a', w: '#e8e0cc' } },
-  { id: 'saint_wren', who: 'wren', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { v: '#0e0c10', V: '#24202a', o: '#ff7a2a', M: '#ffd27a' } },
+  { id: 'saint_sable', who: 'sable', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { c: '#0e0c10', C: '#24202a', R: '#ffd27a', r: '#ff7a2a', M: '#fff6dc', m: '#ffd27a', n: '#e8e0cc', N: '#b8ae9a', E: '#ff5a1a' , T: '#ff7a2a', G: '#ffd27a', W: '#ffb060', Y: '#ffd27a', _f: ['halo'] } },
+  { id: 'saint_orrin', who: 'orrin', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { u: '#0e0c10', U: '#24202a', o: '#ff7a2a', b: '#ffd27a', w: '#e8e0cc' , T: '#ff7a2a', G: '#ffd27a', W: '#ffb060', Y: '#ffd27a', _f: ['halo'] } },
+  { id: 'saint_wren', who: 'wren', name: 'Hollow Saint', deed: 'hollowsaint', aura: '#ff7a2a', map: { v: '#0e0c10', V: '#24202a', o: '#ff7a2a', M: '#ffd27a' , T: '#ff7a2a', G: '#ffd27a', W: '#ffb060', Y: '#ffd27a', _f: ['halo'] } },
 ];
 
 export const DEEDS = [

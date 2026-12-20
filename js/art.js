@@ -1,5 +1,6 @@
 // Pixel art drawn by code. Sprites are text grids with palette letters, facing right, feet at the bottom row.
 // Templates use role letters (A B S E M) that each enemy tint maps to real colours.
+import { HERO_KINDS, HBOX, buildHero, heroPalette } from './heroart.js';
 
 export const PAL = {
   k: '#0c0a0f', // outline
@@ -26,6 +27,7 @@ export const PAL = {
   V: '#56643f', // scavenger cloth light
 };
 
+
 // Tint sets for templates. A main cloth, B dark cloth, S skin, E eyes, M weapon/metal, H highlight.
 export const SPRITE_KINDS = () => Object.keys(SPR);
 export const ACCESSORIES = () => Object.keys(ACCESSORY);
@@ -34,7 +36,7 @@ export const TINTS = {
   ratking:  { A: '#5a4a3e', B: '#33291f', S: '#a57a6e', E: '#ff5a3a', M: '#efe6cf', H: '#7a6656' },
   cutpurse: { A: '#5a4634', B: '#3a2c22', S: '#a9836a', E: '#efe6cf', M: '#8d93a0', H: '#7a614a' },
   drowned:  { A: '#2f5552', B: '#1d3634', S: '#7fa39a', E: '#bfe8d8', M: '#5f7f6a', H: '#467a74' },
-  leech:    { A: '#3b2a38', B: '#22171f', S: '#7c1a1d', E: '#e8c86a', M: '#b8322a', H: '#5a3f55' },
+  leech:    { A: '#6a4a62', B: '#3e2a3a', S: '#a8323a', E: '#ffd86a', M: '#e0453a', H: '#8a6280' }, // 1.16: lighter, it vanished in the canal
   husk:     { A: '#5c5852', B: '#3a3733', S: '#8f877a', E: '#f08a3a', M: '#6c6575', H: '#7d776e' },
   wretch:   { A: '#3e3a2a', B: '#26231a', S: '#8a7a5a', E: '#f4d27a', M: '#b88a2e', H: '#5b553e' },
   crow:     { A: '#23222c', B: '#121118', S: '#3c3b4a', E: '#e0453a', M: '#b88a2e', H: '#3d3c4c' },
@@ -59,7 +61,7 @@ const T2 = {
   glass: '#3a4a5a #222c38 #8aa0b0 #8fe0ff #9ad0e0 #5a7088',
   tallow: '#c8b890 #8a7a58 #e0d0a8 #f08a3a #b88a2e #e8dcbc',
   rope: '#6a5a40 #403420 #a9836a #efe6cf #a88d5a #8a7858',
-  tarhound: '#1e1c1e #0c0a0c #5a5048 #f0a030 #3a3640 #34303a',
+  tarhound: '#4a4248 #2a2428 #8a7a6a #ffb040 #6c6672 #6a6068',
   chainwarden: '#6c7280 #3a3f4a #8a6a4a #ffb060 #c9ced8 #9aa0ac',
   gull: '#c8ccd0 #7a8088 #e8ecf0 #202020 #ecc96a #f0f2f4',
   pilgrim: '#7a6a58 #4a3e32 #a9836a #b9b0a0 #6e5640 #968470',
@@ -94,9 +96,9 @@ const T2 = {
   cryptrat: '#7a7468 #4a463e #cfc4ab #a0e0ff #efe6cf #969080',
   stoker: '#3a2a24 #201410 #a06040 #ffb040 #6c6575 #5a4034',
   embershade: '#5a2a1a #361208 #ff7a2a #fff0a0 #ffb040 #8a3a20',
-  mourner: '#2a2a3a #161624 #b8b8c8 #a0c0ff #6c6575 #44445a',
+  mourner: '#5a5a74 #34344a #d0d0e0 #c0d8ff #8a8496 #7a7a98',
   blindleech: '#d8c8c0 #9a8a84 #b8322a #f4e8e4 #e07070 #ece0da',
-  ink: '#1a1a2a #0a0a14 #3a3a5a #8fe0ff #2a2a4a #2e2e46',
+  ink: '#2e3a66 #161c3a #6a74a8 #8fe0ff #4a5a9a #4e5c94',
   librarian: '#4a3a2a #2a2018 #c8b8a0 #8fe0ff #ecc96a #6a5640',
   reliquary: '#cfc4ab #8f8673 #e8e0cc #ff9a3a #ecc96a #efe6cf',
   bonehound: '#cfc4ab #8f8673 #efe6cf #ff4a3a #cfc4ab #e6decb',
@@ -107,7 +109,7 @@ const T2 = {
   chorister: '#e0dcd4 #a09a90 #f0ece4 #202020 #ecc96a #faf8f4',
   thronezealot: '#e8e0cc #a89f88 #c8a58a #ff3a2a #b8322a #ffffff',
   lsaint: '#d8c8a0 #9a8a64 #f0e0c0 #fff0a0 #ffd070 #eee0bc',
-  heartshade: '#5a1a22 #360a10 #b8322a #ffb0a0 #e0453a #7c2a30',
+  heartshade: '#8a2a34 #5a1220 #e0453a #ffd0c0 #ff6a5a #b8404a',
   sleeperknight: '#a8a4b8 #6a667a #c8c4d8 #e0e0ff #c9ced8 #c4c0d4',
   palehound: '#e0dce8 #a09cb0 #f4f0fa #b0a0ff #c9ced8 #f0ecf8',
   sevensworn: '#3a3440 #1e1a24 #a9836a #ff3a2a #ecc96a #56505e',
@@ -117,7 +119,7 @@ const T2 = {
   elect: '#f0ece4 #b0aca0 #c8a58a #ecc96a #ecc96a #ffffff',
   hand: '#e8e4f0 #a8a4b8 #f8f4ff #ff3a2a #ecc96a #ffffff',
   throneguard: '#ece4cc #ac9f80 #c8a58a #ff3a2a #ecc96a #fffaf0',
-  dreameater: '#2a2040 #140e24 #6a5a9a #e0d0ff #8a7ac0 #44386a',
+  dreameater: '#4e3e78 #2a2048 #9a8ad0 #f0e8ff #b0a0e8 #6e5ca8',
   brine: '#2f4a52 #1a2c32 #a9836a #e0c050 #ecc96a #45666e',
   deacon: '#3a5a5a #1e3434 #8ab0a8 #d6fff0 #ecc96a #507a78',
   captain: '#2a3450 #161c30 #a9836a #ecc96a #ecc96a #3e4a6e',
@@ -521,9 +523,17 @@ function scaled(src, f) {
 
 const cache = new Map();
 // Returns { img, flash, w, h }. img is drawn at 2x (bosses 4x) detail; w and h are its size in scene units.
-export function sprite(kind, tint, extra, skinMap) {
-  const key = kind + '|' + (tint || '') + '|' + (extra ? JSON.stringify(extra) : '') + '|' + (skinMap ? JSON.stringify(skinMap) : '');
+// Heroes are drawn from shapes in heroart.js at 6 px per unit and have poses (idle, windup, smear, hit).
+export function sprite(kind, tint, extra, skinMap, pose = 'idle') {
+  const key = kind + '|' + (tint || '') + '|' + (extra ? JSON.stringify(extra) : '') + '|' + (skinMap ? JSON.stringify(skinMap) : '') + '|' + pose;
   if (cache.has(key)) return cache.get(key);
+  if (HERO_KINDS.includes(kind)) {
+    const { _f, ...map } = skinMap || {};
+    const img = buildHero(kind, pose, heroPalette(kind, PAL, map), _f, makeCanvas);
+    const out = { img, flash: silhouette(img, '#ffffff'), w: HBOX.w, h: HBOX.h, ax: HBOX.ax };
+    cache.set(key, out);
+    return out;
+  }
   const pal = skinMap || (tint ? TINTS[tint] : {});
   const rows = SPR[kind];
   const isBoss = !!extra;
