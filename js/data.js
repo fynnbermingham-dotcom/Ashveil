@@ -4,7 +4,7 @@
 import { CHAPTERS, BANDS, BOSSES, ENDLESS_PLACE, CHAPTER_STORY } from './world.js';
 export { CHAPTERS, BANDS, BOSSES, ENDLESS_PLACE };
 
-export const VERSION = 4;
+export const VERSION = 5;
 export const TITLE = 'Ashveil';
 
 export const TUNE = {
@@ -22,9 +22,9 @@ export const TUNE = {
   enemyHpGrowth: 1.55,
   lateFrom: 25,                // after Lowgate the curves below take over
   lastFrom: 100,               // and from Highspire on, gentler again
-  enemyHpGrowthLate: 1.19,
+  enemyHpGrowthLate: 1.191,
   enemyHitGrowthLate: 1.255,
-  enemyHpGrowthLast: 1.165,
+  enemyHpGrowthLast: 1.167,
   enemyHitGrowthLast: 1.215,
   goldGrowthLate: 1.30,
   xpGrowthLate: 1.2,
@@ -38,11 +38,11 @@ export const TUNE = {
   goldBase: 1.4,
   goldGrowth: 1.36,
   bossGoldMult: 8,
-  bossFarmGold: 55,           // gold from a boss you have already beaten (farming)
+  bossFarmGold: 18,           // gold from a boss you have already beaten (farming); 55 made stage 200 a 3-day game (1.17)
   xpBase: 2,
   xpGrowth: 1.22,
   bossXpMult: 10,
-  bossFarmXp: 55,
+  bossFarmXp: 18,
   // party
   swing: { sable: 0.8, orrin: 1.25, wren: 1.0 },
   regenCostGrowth: 1.13,
@@ -265,6 +265,11 @@ export const STORY = {
   ]},
   rebalance112: { title: 'Arms repriced', lines: [
     ['', 'Crit Chance, Crit Damage and Resilience were far too cheap. They now cost about what Damage costs when they open at stage 50, and are meant to be finished around stage 120. Killing Blow, Sunder and Block open at stage 120 and cost more again. Your levels in these six were set back to zero and the gold you paid for them was returned.'],
+  ]},
+  rebalance117: { title: 'A longer road', lines: [
+    ['', 'Stage 200 was reachable in about three days. Farming a beaten boss now pays 18 times a first kill instead of 55, and the later foes are a little tougher, so the story takes about a week again.'],
+    ['', 'Your Embers were reset to 0, as you asked. Everything else is kept.'],
+    ['', 'Boss scenes no longer stop the fight: they appear over the panel while the battle starts, and you can close them or read them later in the Bestiary.'],
   ]},
   vow: { title: 'The Vow of Ash', lines: [
     ['', 'In the ashes of the Pale Throne one ember still glows: the last of the old brotherhood. It whispers an oath: give up what you carry, walk the long road again, and return stronger.'],

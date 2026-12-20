@@ -68,7 +68,11 @@ function nextSheet() {
   if (game.ui.modalOpen) return;
   if (game.away) { const r = game.away; game.away = null; if (r.seconds >= 60) { game.ui.showAway(r); return; } }
   const s = game.s;
-  while (s.storyQueue.length) { const k = s.storyQueue.shift(); if (game.ui.showStory(k)) return; }
+  while (s.storyQueue.length) {
+    const k = s.storyQueue.shift();
+    if (k.startsWith('boss')) { game.ui.showBossScene(k); continue; } // boss scenes never pause the fight
+    if (game.ui.showStory(k)) return;
+  }
 }
 document.getElementById('modalNext').addEventListener('click', () => { A.unlock(); A.play('ui'); game.ui.hideModal(); nextSheet(); });
 

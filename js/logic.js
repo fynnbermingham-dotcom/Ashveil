@@ -52,6 +52,7 @@ export function migrate(s) {
   }
   if (s.v < 3) migrate3(s);
   if (s.v < 4) migrate4(s);
+  if (s.v < 5) migrate5(s);
   for (const h of Object.keys(s.up || {})) for (const u of UPGRADES) {
     if (s.up[h][u.id] === undefined) s.up[h][u.id] = u.start || 0;
     if (u.max && s.up[h][u.id] > u.max) s.up[h][u.id] = u.max;
@@ -78,6 +79,13 @@ function migrate4(s) {
     s.up[h][id] = 0;
   }
   s.storyQueue = [...(s.storyQueue || []), 'rebalance112'];
+}
+
+// Version 5 (1.17): henk's play test reached stage 200 in three days through boss farming.
+// Farming pays less now, and henk asked for the Embers from that run to be reset.
+function migrate5(s) {
+  s.embers = 0;
+  s.storyQueue = [...(s.storyQueue || []), 'rebalance117'];
 }
 
 // Version 3 (full game): companions join later, skills unlock later and crits are capped.

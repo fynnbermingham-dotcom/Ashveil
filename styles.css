@@ -101,6 +101,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sk.locked { opacity: .35; }
 
 /* ---------- panel ---------- */
+/* boss scene (1.17): shown while the fight runs, never pauses it */
+#bossScene { position: relative; flex: 0 1 auto; max-height: 38dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--soot); border-top: 2px solid var(--blood); padding: 10px 40px 4px 14px; }
+#bossScene.hidden { display: none; }
+#bossScene .kicker { font-size: 11px; letter-spacing: .2em; color: var(--blood); text-transform: uppercase; margin-bottom: 2px; }
+#bossScene h2 { margin: 0 0 4px; font-size: 17px; font-weight: 600; letter-spacing: .02em; }
+#bossScene .line { margin: 7px 0; font-size: 14px; }
+#bossScene .x { position: sticky; float: right; top: 0; margin: -4px -32px 0 0; width: 30px; height: 30px; background: none; border: 1px solid var(--line2); color: var(--ash); font-size: 18px; line-height: 1; }
 #panel { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 12px 12px; border-top: 1px solid #000; }
 .ph { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 0 6px; }
 .ph h2 { margin: 0; font-size: 15px; font-weight: 600; font-variant: small-caps; letter-spacing: .1em; color: var(--bone); }

@@ -9,10 +9,27 @@ const dt = 1 / T.logicHz, ev = [];
 let t = 0, tapAcc = 0, lastProgressT = 0, lastMax = 1;
 const log = (...a) => { if (!quiet) console.log(`${(t / 60).toFixed(1).padStart(6)}m`, ...a); };
 const bossFirst = {}, study = {};
+const FOCUS = ['shadowstep', 'dice', 'keen', 'robber', 'lore', 'fence', 'count', 'tithe', 'windfall'];
+// FARM=1: after a boss throws the party back, farm the last beaten boss until the next boss looks likely, then push
+let farming = false;
+function farmPlan() {
+  if (!process.env.FARM || s.maxStage < +(process.env.FARM_FROM || 25)) return;
+  const nb = Math.ceil(s.maxStage / 5) * 5; // the boss in the way
+  if (!farming && !s.autoAdvance && s.lastFallBoss && !s.bossesBeaten[nb]) {
+    const fb = nb - 5;
+    if (fb >= 5 && s.bossesBeaten[fb] && L.goToStage(s, fb)) { s.autoAdvance = false; farming = true; }
+  }
+  if (farming && L.readiness(s, nb).verdict === 'likely') { farming = false; s.lastFallBoss = false; L.goToStage(s, Math.min(s.maxStage, nb)); s.autoAdvance = true; }
+}
 function shop() {
   for (let i = 0; i < 20; i++) { const u = SIGIL_USES.filter(u => L.canSpendSigil(s, u.id)).sort((a, b) => L.sigilCost(s, a.id) - L.sigilCost(s, b.id))[0]; if (!u) break; L.spendSigil(s, u.id); }
   for (const d of SKILLS) if (d.active && L.canBuyAuto(s, d.id) && L.autoCost(d.id) < s.gold * 0.5) L.buyAuto(s, d.id);
-  while (s.skillPoints > 0) { const d = SKILLS.filter(d => L.canLearn(s, d.id)).sort((a, b) => s.skills[a.id] - s.skills[b.id])[0]; if (!d) break; L.learn(s, d.id); }
+  // SKILLS=focus: play like henk (1.17 play test): Sable's Shadowstep and Wren's gold/xp skills first, the rest evenly
+  while (s.skillPoints > 0) {
+    let d = process.env.SKILLS === 'focus' ? FOCUS.map(id => SKILLS.find(x => x.id === id)).find(x => L.canLearn(s, x.id)) : null;
+    if (!d && process.env.SKILLS === 'focus' && FOCUS.some(id => L.skillUnlocked(s, id) && s.skills[id] < L.skillDef(id).max)) break; // save points for the next focus rank
+    d = d || SKILLS.filter(d => L.canLearn(s, d.id)).sort((a, b) => s.skills[a.id] - s.skills[b.id])[0]; if (!d) break; L.learn(s, d.id);
+  }
   for (let i = 0; i < 300; i++) {
     const nb = Math.ceil((s.stage + 1) / 5) * 5, r = L.readiness(s, nb);
     const wantHp = r.ttd < r.ttk * 1.6;
@@ -38,7 +55,7 @@ function step() {
     if (e.t === 'bossFirst') { bossFirst[e.stage] = (t / 60).toFixed(0); log(`BOSS ${e.stage} first kill  lvl ${s.level} dps ${L.partyAvgDps(s).toExponential(2)} hp ${L.partyMaxHp(s).toExponential(2)} sable ${JSON.stringify(s.up.sable)} orrin ${JSON.stringify(s.up.orrin)}`); }
   }
   ev.length = 0;
-  if (Math.round(t / dt) % 40 === 0) { shop(); L.checkDeeds(s, ev); ev.length = 0; }
+  if (Math.round(t / dt) % 40 === 0) { shop(); farmPlan(); L.checkDeeds(s, ev); ev.length = 0; }
   if (s.maxStage > lastMax) {
     lastMax = s.maxStage; lastProgressT = t;
     if (process.env.STUDY && s.maxStage % 10 === 0 && !study[s.maxStage]) {
